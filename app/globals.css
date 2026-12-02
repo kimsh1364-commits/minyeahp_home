@@ -988,7 +988,8 @@ label.check {
   overflow: visible;
   pointer-events: none;
   animation: unlock-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1), unlock-out 0.35s ease-in 3.2s forwards;
-  transform: translateX(-50%);
+  --ut: translateX(-50%);
+  transform: var(--ut);
 }
 .unlock.short {
   top: 200px;
@@ -1003,13 +1004,13 @@ label.check {
 }
 @keyframes unlock-in {
   from {
-    transform: translateX(-50%) scale(0.4) rotate(-6deg);
+    transform: var(--ut) scale(0.4) rotate(-6deg);
     opacity: 0;
   }
 }
 @keyframes unlock-out {
   to {
-    transform: translateX(-50%) translateY(-16px) scale(0.9);
+    transform: var(--ut) translateY(-16px) scale(0.9);
     opacity: 0;
   }
 }
@@ -1073,4 +1074,108 @@ label.check {
   background: #fff8ea;
   color: var(--ink);
   border: 2px solid #bdb7ae;
+}
+
+/* ───── 촬영 모드 · 가로 (유튜브 16:9) ─────
+   폰을 눕히거나 PC 브라우저에서 열면 3D가 화면 전체를 채우고,
+   제목·진행률은 위에, 해금 카드는 오른쪽에 떠요 */
+@media (orientation: landscape) {
+  .app.rec {
+    max-width: none;
+    padding: 0;
+    height: 100svh;
+    overflow: hidden;
+  }
+  .app.rec .top {
+    position: fixed;
+    top: clamp(10px, 2.4vh, 28px);
+    left: clamp(16px, 3vw, 48px);
+    right: clamp(16px, 3vw, 48px);
+    z-index: 4;
+    pointer-events: none;
+  }
+  .app.rec .eyebrow {
+    font-size: clamp(11px, 1.1vw, 18px);
+  }
+  .app.rec h1 {
+    font-size: clamp(20px, 2.6vw, 44px);
+  }
+  .app.rec .pct strong {
+    font-size: clamp(26px, 3.6vw, 64px);
+  }
+  .app.rec .bar {
+    position: fixed;
+    z-index: 4;
+    top: clamp(66px, 13vh, 150px);
+    left: clamp(16px, 3vw, 48px);
+    right: clamp(16px, 3vw, 48px);
+    margin: 0;
+  }
+  .app.rec .bar-legend {
+    position: fixed;
+    z-index: 4;
+    top: calc(clamp(66px, 13vh, 150px) + 14px);
+    left: clamp(16px, 3vw, 48px);
+    right: clamp(16px, 3vw, 48px);
+    font-size: clamp(11px, 1vw, 16px);
+  }
+  .app.rec .stage {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .app.rec .canvas {
+    height: 100svh;
+    min-height: 0;
+  }
+  /* 제목이 3D 위에서도 읽히게 위쪽만 크림색으로 살짝 덮기 (흐림 효과 대신 그라데이션) */
+  .app.rec .stage::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: calc(clamp(66px, 13vh, 150px) + 56px);
+    background: linear-gradient(#f6efe4 55%, rgba(246, 239, 228, 0));
+    pointer-events: none;
+    z-index: 1;
+  }
+  .app.rec .tabs {
+    top: auto;
+    left: auto;
+    right: clamp(16px, 3vw, 48px);
+    bottom: clamp(14px, 3vh, 32px);
+    transform: none;
+  }
+  .app.rec .stage-foot,
+  .app.rec .card {
+    display: none;
+  }
+  .app.rec .rec-bar {
+    right: auto;
+    max-width: calc(100% - 300px);
+  }
+  .app.rec .unlock,
+  .app.rec .unlock.short {
+    top: 50%;
+    left: auto;
+    right: clamp(16px, 4vw, 64px);
+    --ut: translateY(-50%);
+    width: clamp(200px, 24vw, 400px);
+  }
+  .app.rec .u-emoji {
+    font-size: clamp(40px, 5vw, 88px);
+  }
+  .app.rec .unlock.short .u-emoji {
+    font-size: clamp(34px, 4vw, 72px);
+  }
+  .app.rec .u-name {
+    font-size: clamp(16px, 2vw, 32px);
+  }
+  .app.rec .unlock.short .u-name {
+    font-size: clamp(14px, 1.6vw, 26px);
+  }
+  .app.rec .u-pct {
+    font-size: clamp(12px, 1.2vw, 20px);
+  }
 }

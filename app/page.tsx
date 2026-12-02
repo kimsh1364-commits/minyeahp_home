@@ -91,6 +91,35 @@ export default function Home() {
     if (new URLSearchParams(window.location.search).has("rec")) setRec(true);
   }, []);
 
+  // 가로 화면(유튜브용)인지: 폰을 눕히거나 PC 브라우저
+  const [landscape, setLandscape] = useState(false);
+  const [canFull, setCanFull] = useState(false);
+  const [isFull, setIsFull] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(orientation: landscape)");
+    const on = () => setLandscape(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    setCanFull(!!document.fullscreenEnabled);
+    const fs = () => setIsFull(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", fs);
+    return () => {
+      mq.removeEventListener("change", on);
+      document.removeEventListener("fullscreenchange", fs);
+    };
+  }, []);
+  const toggleFull = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        return;
+      }
+      await document.documentElement.requestFullscreen();
+      // 안드로이드 크롬은 전체화면에서 가로 고정 가능 (아이폰은 폰을 직접 눕히기)
+      await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.("landscape");
+    } catch {}
+  };
+
   // 앱 열 때마다 실거래가 갱신
   useEffect(() => {
     fetch("/api/price")
@@ -284,6 +313,7 @@ export default function Home() {
               pots={habits.pots}
               webs={habits.webs}
               burst={burst}
+              fit={rec && landscape ? 0.86 : 1}
             />
           )}
         </div>
@@ -488,6 +518,7 @@ export default function Home() {
               <button onClick={() => setResist(true)}>🙅 참았어요</button>
               <button onClick={ordered}>🛵 시켰어요</button>
               <button onClick={() => setSound(!sound)}>{sound ? "🔔" : "🔕"}</button>
+              {canFull && <button onClick={toggleFull}>{isFull ? "↙ 전체화면 끄기" : "⛶ 가로 전체화면"}</button>}
               <button onClick={() => setHideCtl(true)}>🙈 숨기기</button>
               <button onClick={() => (stopAll(), setRec(false))}>✕ 나가기</button>
             </>

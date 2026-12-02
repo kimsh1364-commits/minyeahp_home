@@ -14,12 +14,13 @@ type Props = {
   dream: boolean;
   focus?: Focus;
   onSelect: (id: string | null) => void;
+  fit?: number; // 확대 배율 (가로 촬영 모드에서 글자 자리 남기려고 살짝 줄임)
 } & Omit<HouseExtras, "showMe">;
 
 const DIR = new THREE.Vector3(-11, 13, 15).normalize();
 
 // 방을 고르면 카메라가 부드럽게 날아가서 확대, "나"를 고르면 따라다님
-function CameraRig({ focus }: { focus: Focus }) {
+function CameraRig({ focus, fit }: { focus: Focus; fit: number }) {
   const { camera, size, controls } = useThree();
   const goal = useRef<{ t: THREE.Vector3; p: THREE.Vector3; z: number } | null>(null);
   const first = useRef(true);
@@ -31,7 +32,10 @@ function CameraRig({ focus }: { focus: Focus }) {
     const cz = r ? (r.z[0] + r.z[1]) / 2 : CENTER[2];
     const span = r ? Math.hypot(r.x[1] - r.x[0], r.z[1] - r.z[0]) * 1.05 + 0.6 : 13.2;
     const t = new THREE.Vector3(cx - CENTER[0], r ? 1.5 : 0.6, cz - CENTER[2] - (r ? 0.5 : 0));
-    const g = { t, p: t.clone().add(DIR.clone().multiplyScalar(30)), z: Math.min(size.width, size.height * 1.15) / span };
+    const base = Math.min(size.width, size.height * 1.15);
+    // 작은 방(현관·욕실)은 너무 확대되지 않게 전체 보기의 2.6배까지만
+    const z = Math.min(base / span, (base / 13.2) * 2.6) * fit;
+    const g = { t, p: t.clone().add(DIR.clone().multiplyScalar(30)), z };
     goal.current = g;
     if (first.current && controls) {
       first.current = false;
@@ -42,7 +46,7 @@ function CameraRig({ focus }: { focus: Focus }) {
       (controls as any).target.copy(g.t);
       goal.current = null;
     }
-  }, [focus, size.width, size.height, camera, controls]);
+  }, [focus, fit, size.width, size.height, camera, controls]);
 
   useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -67,7 +71,7 @@ function CameraRig({ focus }: { focus: Focus }) {
       const offset = cam.position.clone().sub(c.target);
       c.target.lerp(t, k);
       cam.position.copy(c.target).add(offset);
-      const z = Math.min(size.width, size.height * 1.15) / 5.2;
+      const z = (Math.min(size.width, size.height * 1.15) / 5.2) * fit;
       cam.zoom += (z - cam.zoom) * k * 0.5;
       cam.updateProjectionMatrix();
       c.update();
@@ -85,7 +89,7 @@ function CameraRig({ focus }: { focus: Focus }) {
   return null;
 }
 
-export default function HouseCanvas({ fraction, nextId, dream, focus = null, onSelect, pots, webs, burst }: Props) {
+export default function HouseCanvas({ fraction, nextId, dream, focus = null, onSelect, pots, webs, burst, fit = 1 }: Props) {
   // "나" 따라가기: 지금 있는 방 기준으로 벽을 낮춤
   const [meRoom, setMeRoom] = useState<RoomId | null>(null);
   useEffect(() => {
@@ -99,7 +103,7 @@ export default function HouseCanvas({ fraction, nextId, dream, focus = null, onS
     <Canvas shadows dpr={[1, 2]} onPointerMissed={() => onSelect(null)} gl={{ antialias: true, preserveDrawingBuffer: true }}>
       <OrthographicCamera makeDefault position={[-11, 13, 15]} zoom={28} near={-50} far={200} />
       <OrbitControls makeDefault enablePan={false} minZoom={14} maxZoom={180} minPolarAngle={0.35} maxPolarAngle={1.25} enableDamping />
-      <CameraRig focus={focus} />
+      <CameraRig focus={focus} fit={fit} />
       <hemisphereLight args={["#fff6e2", "#e6d6b6", 1.15]} />
       <ambientLight intensity={0.35} color="#fff4de" />
       <directionalLight
