@@ -902,7 +902,6 @@ function ResistSheet({ onClose, onDone }: { onClose: () => void; onDone: (amount
 // 마이하우스 카드: 행동 횟수 + 지금까지 지은 것 (다음 해금은 안 보여 줌)
 function MyCard({ actions, n, webs }: { actions: ActionEntry[]; n: number; webs: number }) {
   const count = (t: ActionEntry["type"]) => actions.filter((a) => a.type === t).length;
-  const built = actions.filter((a) => a.type !== "order").slice(0, MY_TOTAL);
   return (
     <section className="card">
       <p className="label">마이하우스 · 행동으로 짓는 집</p>
@@ -913,24 +912,7 @@ function MyCard({ actions, n, webs }: { actions: ActionEntry[]; n: number; webs:
         <span>🛵 배달 <b>{count("order")}</b></span>
       </div>
       <p className="fine">참기·저축·사이드 수익 한 번에 한 단계씩 지어져요. 금액과는 상관없어요. 배달을 시키면 집에 거미가 입주하고, 참으면 한 마리씩 나가요. (지금 🕸️ {webs}마리)</p>
-      {n > 0 ? (
-        <ol className="timeline my-built">
-          {built
-            .map((a, i) => ({ a, st: MY_STEPS[i] }))
-            .reverse()
-            .map(({ a, st }) => (
-              <li key={a.id} className="done">
-                <span className="t-emoji">{st.emoji}</span>
-                <span className="t-name">{st.name}</span>
-                <span className="t-cost">
-                  {ACTION_META[a.type].emoji} {a.date.slice(5).replace("-", ".")}
-                </span>
-              </li>
-            ))}
-        </ol>
-      ) : (
-        <p className="sub">아직 빈 땅이에요. 배달을 한 번 참으면 땅 파기부터 시작해요 ⛏️</p>
-      )}
+      {n === 0 && <p className="sub">아직 빈 땅이에요. 배달을 한 번 참으면 땅 파기부터 시작해요 ⛏️</p>}
     </section>
   );
 }

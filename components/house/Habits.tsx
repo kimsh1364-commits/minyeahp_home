@@ -163,7 +163,7 @@ export function Mess({ count, ready, site }: { count: number; ready: (r: BuildRo
       {site &&
         Array.from({ length: Math.max(0, extra) }, (_, i) => (
           <Grow key={`s${i}`} delay={0.1}>
-            <DustSprite p={[site[0] + 0.9 - i * 0.45, -0.18, site[1] + 0.9]} i={i + 5} />
+            <DustSprite p={[site[0] + 1.2 - i * 0.45, -0.18, site[1] + 0.6]} i={i + 5} />
           </Grow>
         ))}
     </group>

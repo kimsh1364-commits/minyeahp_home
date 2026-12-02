@@ -756,21 +756,13 @@ export function House(props: SceneCtx & HouseExtras) {
   return (
     <Ctx.Provider value={ctx}>
       <group position={[-CENTER[0], 0, -CENTER[2]]}>
-        <mesh
-          position={[3.9, -0.42, 5.35]}
-          receiveShadow
-          onClick={
-            my
-              ? (e) => {
-                  e.stopPropagation();
-                  ctx.onSelect("land");
-                }
-              : undefined
-          }
-        >
-          <cylinderGeometry args={[9.6, 9.8, 0.24, 64]} />
-          <meshStandardMaterial color="#efe0b9" roughness={1} />
-        </mesh>
+        {/* 둥근 받침 땅: 짓는 중에서만 (마이하우스는 집만 보이게) */}
+        {!my && (
+          <mesh position={[3.9, -0.42, 5.35]} receiveShadow>
+            <cylinderGeometry args={[9.6, 9.8, 0.24, 64]} />
+            <meshStandardMaterial color="#efe0b9" roughness={1} />
+          </mesh>
+        )}
         {my ? (
           <>
             <MyStructure my={my} />

@@ -34,7 +34,7 @@ function CameraRig({ focus, fit, bounds }: { focus: Focus; fit: number; bounds: 
     const b = r ?? bounds;
     const cx = b ? (b.x[0] + b.x[1]) / 2 : CENTER[0];
     const cz = b ? (b.z[0] + b.z[1]) / 2 : CENTER[2];
-    const span = r ? Math.hypot(r.x[1] - r.x[0], r.z[1] - r.z[0]) * 1.05 + 0.6 : b ? Math.hypot(b.x[1] - b.x[0], b.z[1] - b.z[0]) * 0.95 + 0.9 : 13.2;
+    const span = r ? Math.hypot(r.x[1] - r.x[0], r.z[1] - r.z[0]) * 1.05 + 0.6 : b ? Math.hypot(b.x[1] - b.x[0], b.z[1] - b.z[0]) * 1.1 + 2.2 : 13.2;
     const t = new THREE.Vector3(cx - CENTER[0], r ? 1.5 : 0.6, cz - CENTER[2] - (r ? 0.5 : 0));
     const base = Math.min(size.width, size.height * 1.15);
     // 작은 방(현관·욕실)은 너무 확대되지 않게 전체 보기의 2.6배까지만
@@ -48,7 +48,7 @@ function CameraRig({ focus, fit, bounds }: { focus: Focus; fit: number; bounds: 
       camera.updateProjectionMatrix();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (controls as any).target.copy(g.t);
-      goal.current = null;
+      // 목표는 남겨 둬서 컨트롤이 타깃을 확실히 맞출 때까지 따라가게
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, fit, bounds && `${bounds.x}|${bounds.z}`, size.width, size.height, camera, controls]);
@@ -89,7 +89,7 @@ function CameraRig({ focus, fit, bounds }: { focus: Focus; fit: number; bounds: 
     cam.zoom += (g.z - cam.zoom) * k;
     cam.updateProjectionMatrix();
     c.update();
-    if (cam.position.distanceTo(g.p) < 0.01 && Math.abs(cam.zoom - g.z) < 0.05) goal.current = null;
+    if (cam.position.distanceTo(g.p) < 0.01 && c.target.distanceTo(g.t) < 0.01 && Math.abs(cam.zoom - g.z) < 0.05) goal.current = null;
   });
   return null;
 }

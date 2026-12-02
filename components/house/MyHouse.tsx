@@ -212,6 +212,7 @@ export function MyConstruction({ my }: { my: MyState }) {
   const p = sitePoints(my);
   const y0 = b.dug ? 0 : -0.3;
   if (!b.dug) {
+    const plot = MY_RECTS[my.site];
     return (
       <group
         onClick={(e) => {
@@ -219,6 +220,10 @@ export function MyConstruction({ my }: { my: MyState }) {
           onSelect("land");
         }}
       >
+        {/* 아직 안 판 땅: 그 방 자리만 흙바닥 */}
+        {plot.map((rc, i) => (
+          <B key={i} x={[rc.x[0] - 0.05, rc.x[1] + 0.05]} z={[rc.z[0] - 0.05, rc.z[1] + 0.05]} y={[-0.42, -0.3]} c="#d9c39a" rough={1} />
+        ))}
         <group position={[p.pile[0], y0, p.pile[1]]}>
           <Ball p={[0, 0.02, 0]} r={0.32} s={[1.3, 0.45, 1]} c="#a77b55" rough={1} />
           <Ball p={[0.18, 0.06, 0.12]} r={0.16} s={[1, 0.6, 1]} c="#b8895f" rough={1} />
