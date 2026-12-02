@@ -5,10 +5,11 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import {
   B, Ball, BentwoodChair, BunnyCushion, C, Ctx, Cyl, Dome, Flowers, Item, M, MushroomLamp, On, Plane, Rug, Star,
-  WALLS, isBackWall, useDone, useF, type SceneCtx, type Wall, type WallId, ROOMS, CENTER, H,
+  WALLS, isBackWall, useDone, useF, type SceneCtx, type Wall, type WallId, type RoomId, ROOMS, CENTER, H,
 } from "./kit";
 import { argyle, bunnyRug, checker, dots, gingham, mosaic, oakFloor, patchwork, penny, pinkStripe, plaid } from "./textures";
 import { ME, Me } from "./Me";
+import { Mess, Pots, UnlockBurst } from "./Habits";
 
 export { CENTER, ROOMS };
 export type { RoomId } from "./kit";
@@ -695,8 +696,9 @@ function Crane() {
 
 /* ───────────── 씬 ───────────── */
 
-export function House(props: SceneCtx & { showMe?: boolean }) {
-  const { showMe, ...ctx } = props;
+export type HouseExtras = { showMe?: boolean; pots?: number; webs?: number; burst?: { key: number; room: RoomId | null } | null };
+export function House(props: SceneCtx & HouseExtras) {
+  const { showMe, pots = 0, webs = 0, burst, ...ctx } = props;
   return (
     <Ctx.Provider value={ctx}>
       <group position={[-CENTER[0], 0, -CENTER[2]]}>
@@ -724,6 +726,9 @@ export function House(props: SceneCtx & { showMe?: boolean }) {
         <Decor />
         <Electric />
         <Construction />
+        <Pots count={pots} />
+        <Mess count={webs} />
+        {burst && <UnlockBurst key={burst.key} room={burst.room} />}
         {showMe && <Me />}
       </group>
     </Ctx.Provider>
