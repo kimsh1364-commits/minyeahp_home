@@ -35,3 +35,7 @@ export function usePersisted<T>(key: string, fallback: T, merge = true) {
 
 export const useSettings = () => usePersisted<Settings>("home.settings.v1", DEFAULT_SETTINGS);
 export const useEntries = () => usePersisted<Entry[]>("home.entries.v1", [], false);
+
+// 참기·배달 습관: 참으면 마당에 화분, 시키면 집에 먼지요정·거미줄 (금액과 무관)
+export type Habits = { pots: number; webs: number };
+export const useHabits = () => usePersisted<Habits>("home.habits.v1", { pots: 0, webs: 0 });

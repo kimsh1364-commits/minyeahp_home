@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, OrbitControls, OrthographicCamera } from "@react-three/drei";
 import * as THREE from "three";
-import { House } from "./house/House";
+import { House, type HouseExtras } from "./house/House";
 import { CENTER, ROOMS, type Focus, type RoomId } from "./house/kit";
 import { ME } from "./house/Me";
 
@@ -14,7 +14,7 @@ type Props = {
   dream: boolean;
   focus?: Focus;
   onSelect: (id: string | null) => void;
-};
+} & Omit<HouseExtras, "showMe">;
 
 const DIR = new THREE.Vector3(-11, 13, 15).normalize();
 
@@ -85,7 +85,7 @@ function CameraRig({ focus }: { focus: Focus }) {
   return null;
 }
 
-export default function HouseCanvas({ fraction, nextId, dream, focus = null, onSelect }: Props) {
+export default function HouseCanvas({ fraction, nextId, dream, focus = null, onSelect, pots, webs, burst }: Props) {
   // "나" 따라가기: 지금 있는 방 기준으로 벽을 낮춤
   const [meRoom, setMeRoom] = useState<RoomId | null>(null);
   useEffect(() => {
@@ -114,7 +114,7 @@ export default function HouseCanvas({ fraction, nextId, dream, focus = null, onS
         shadow-camera-bottom={-12}
         shadow-bias={-0.0005}
       />
-      <House fraction={(id) => fraction[id] ?? 0} nextId={nextId} dream={dream} focus={wallFocus} onSelect={onSelect} showMe={dream} />
+      <House fraction={(id) => fraction[id] ?? 0} nextId={nextId} dream={dream} focus={wallFocus} onSelect={onSelect} showMe={dream} pots={pots} webs={webs} burst={burst} />
       <ContactShadows position={[0, -0.29, 0]} opacity={0.2} scale={24} blur={2.5} far={4} />
     </Canvas>
   );

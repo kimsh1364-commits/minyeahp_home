@@ -879,3 +879,198 @@ label.check {
     opacity: 0;
   }
 }
+
+/* ───── 촬영 모드 (금액·주소 숨김, 3D 크게) ───── */
+.enter-rec {
+  position: absolute;
+  left: 12px;
+  bottom: 70px;
+  z-index: 2;
+  border: 0;
+  padding: 9px 14px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: #fffaf2;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(59, 47, 37, 0.2);
+  cursor: pointer;
+}
+.fab-order {
+  border: 0;
+  width: 52px;
+  border-radius: 99px;
+  background: #fffaf2;
+  font-size: 20px;
+  box-shadow: 0 8px 24px rgba(120, 80, 20, 0.2);
+  cursor: pointer;
+}
+.app.rec {
+  max-width: 520px;
+  padding-bottom: 96px;
+}
+.app.rec .canvas {
+  height: min(calc(100svh - 250px), 112vw);
+  min-height: 380px;
+}
+.app.rec .hint {
+  visibility: hidden;
+}
+/* 녹화 중 프레임 드랍 방지: 흐림 효과 끔 */
+.app.rec .tabs {
+  backdrop-filter: none;
+  background: #fffaf2;
+}
+.app.rec .pct strong {
+  font-size: 30px;
+}
+.rec-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 15;
+  display: flex;
+  gap: 6px;
+  padding: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.rec-bar::-webkit-scrollbar {
+  display: none;
+}
+.rec-bar button {
+  flex: none;
+  border: 0;
+  padding: 11px 14px;
+  border-radius: 99px;
+  background: #fffaf2;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(80, 55, 30, 0.18);
+  cursor: pointer;
+}
+.rec-bar button:first-child,
+.rec-bar button.on {
+  background: var(--ink);
+  color: #fffaf2;
+}
+.rec-peek {
+  position: fixed;
+  right: 10px;
+  bottom: 10px;
+  z-index: 15;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 99px;
+  background: rgba(59, 47, 37, 0.12);
+  cursor: pointer;
+}
+
+/* ───── 해금 연출 카드 (시그니처: 매번 같은 모양) ───── */
+.unlock {
+  position: fixed;
+  left: 50%;
+  top: 200px;
+  z-index: 26;
+  width: min(300px, calc(100% - 48px));
+  padding: 22px 18px 16px;
+  border-radius: 24px;
+  background: #fff8ea;
+  border: 3px solid #f3d77e;
+  box-shadow: 0 14px 34px rgba(120, 80, 20, 0.28);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: visible;
+  pointer-events: none;
+  animation: unlock-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1), unlock-out 0.35s ease-in 3.2s forwards;
+  transform: translateX(-50%);
+}
+.unlock.short {
+  top: 200px;
+  width: min(240px, calc(100% - 48px));
+  padding: 16px 14px 12px;
+  animation: unlock-in 0.35s cubic-bezier(0.2, 1.5, 0.4, 1), unlock-out 0.25s ease-in 1.4s forwards;
+}
+.unlock.finale {
+  animation: unlock-in 0.6s cubic-bezier(0.2, 1.5, 0.4, 1);
+  border-color: #a9c29a;
+  overflow: hidden;
+}
+@keyframes unlock-in {
+  from {
+    transform: translateX(-50%) scale(0.4) rotate(-6deg);
+    opacity: 0;
+  }
+}
+@keyframes unlock-out {
+  to {
+    transform: translateX(-50%) translateY(-16px) scale(0.9);
+    opacity: 0;
+  }
+}
+.u-stamp {
+  position: absolute;
+  top: -14px;
+  right: -10px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: #a86a3c;
+  color: #fffaf2;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  transform: rotate(8deg);
+  animation: stamp 0.45s cubic-bezier(0.2, 1.8, 0.4, 1) 0.25s both;
+}
+@keyframes stamp {
+  from {
+    transform: rotate(-20deg) scale(2.2);
+    opacity: 0;
+  }
+}
+.u-emoji {
+  font-size: 54px;
+  line-height: 1;
+  animation: hop 0.6s ease-out 0.15s;
+}
+.unlock.short .u-emoji {
+  font-size: 40px;
+}
+@keyframes hop {
+  40% {
+    transform: translateY(-14px) scale(1.15);
+  }
+}
+.u-name {
+  margin-top: 8px;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.unlock.short .u-name {
+  font-size: 16px;
+}
+.u-pct {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--sage);
+  font-variant-numeric: tabular-nums;
+}
+.c-extra {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sage);
+}
+.toast.mess {
+  top: auto;
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 74px);
+  background: #fff8ea;
+  color: var(--ink);
+  border: 2px solid #bdb7ae;
+}
