@@ -7,14 +7,43 @@ import * as THREE from "three";
 import { Ball, C, Cyl, Star, roomAt, type RoomId } from "./kit";
 
 // "나"가 지금 어디서 뭘 하는지 (TV 화면, 카메라 따라가기에서 읽음)
-export const ME: { x: number; z: number; activity: Activity | "walk"; room: RoomId | null; label: string; cheerAt: number } = {
+export const ME: {
+  x: number;
+  z: number;
+  activity: Activity | "walk";
+  room: RoomId | null;
+  label: string;
+  cheerAt: number;
+  // 마이하우스용: 할 수 있는 행동, 누르면 바로 할 행동, 공사장 위치, 땅 높이
+  allowed: Activity[] | null;
+  command: Activity | null;
+  site: { dig: [number, number]; bricks: [number, number] };
+  groundAt: ((x: number, z: number) => number) | null;
+  teleport: [number, number] | null;
+} = {
   x: 5.2,
   z: 6.1,
   activity: "walk",
   room: "living",
   label: "🚶 걷는 중",
   cheerAt: -1e9,
+  allowed: null,
+  command: null,
+  site: { dig: [5.9, 7.4], bricks: [5.75, 7.9] },
+  groundAt: null,
+  teleport: null,
 };
+
+// 해금 순간: 카메라가 가는 방으로 순간이동해서 점프 (화면에 꼭 나오게)
+export function cheerHere(x: number, z: number) {
+  ME.teleport = [x, z];
+  ME.cheerAt = performance.now();
+}
+
+// 가구를 누르면 그 자리에서 할 행동
+export function act(a: Activity) {
+  ME.command = a;
+}
 
 // 테스트용 (?speed= 붙였을 때만)
 if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("speed")) (window as unknown as { __ME: typeof ME }).__ME = ME;
@@ -25,11 +54,11 @@ export function cheer() {
 }
 const CHEER_MS = 2800;
 
-type Activity = "sofa" | "cook" | "desk" | "flowers" | "tv";
+export type Activity = "sofa" | "cook" | "desk" | "flowers" | "tv" | "dig" | "bricks";
 type Spot = { route: [number, number][]; pose: { x: number; z: number; seat: number | null; face: [number, number] }; dur: number; label: string };
 
 const HUB: [number, number] = [5.2, 6.1];
-const SPOTS: Record<Activity, Spot> = {
+const SPOTS: Record<Exclude<Activity, "dig" | "bricks">, Spot> = {
   sofa: { route: [[6.4, 7.6]], pose: { x: 7.08, z: 7.6, seat: 0.5, face: [-1, 0] }, dur: 9, label: "🛋️ 소파에서 뒹굴뒹굴" },
   cook: { route: [[3.3, 6.25], [3.2, 4.3], [2.95, 3.7], [2.95, 2.45], [3.75, 2.45]], pose: { x: 3.8, z: 2.4, seat: null, face: [0, -1] }, dur: 10, label: "🍳 요리하는 중" },
   desk: { route: [[5.95, 4.4], [5.95, 3.3], [6.5, 3.0]], pose: { x: 6.5, z: 2.38, seat: 0.5, face: [0, -1] }, dur: 9, label: "🧵 재봉틀 돌리는 중" },
@@ -37,10 +66,18 @@ const SPOTS: Record<Activity, Spot> = {
   tv: { route: [[3.3, 6.25], [3.15, 6.95], [2.7, 7.9]], pose: { x: 2.15, z: 8.0, seat: 0.56, face: [-0.5, 0.85] }, dur: 12, label: "📺 이동식 TV 보는 중" },
 };
 const ACTIVITIES: Activity[] = ["sofa", "cook", "desk", "flowers", "tv"];
-// 방금 한 것만 빼고 랜덤
-const pickNext = (cur: Activity | null) => {
-  const pool = ACTIVITIES.filter((a) => a !== cur);
-  return pool[Math.floor(Math.random() * pool.length)];
+// 공사장 행동은 위치가 계속 바뀜
+function spot(a: Activity): Spot {
+  if (a === "dig") return { route: [], pose: { x: ME.site.dig[0], z: ME.site.dig[1], seat: null, face: [-1, 0] }, dur: 7, label: "⛏️ 땅 파는 중" };
+  if (a === "bricks") return { route: [], pose: { x: ME.site.bricks[0], z: ME.site.bricks[1], seat: null, face: [-1, 0] }, dur: 7, label: "🧱 벽돌 쌓는 중" };
+  return SPOTS[a];
+}
+// 방금 한 것만 빼고 랜덤 (마이하우스에선 지어진 것 중에서만)
+const pickNext = (cur: Activity | null): Activity => {
+  const all = ME.allowed ?? ACTIVITIES;
+  if (!all.length) return cur ?? "flowers";
+  const pool = all.filter((a) => a !== cur);
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)] : all[0];
 };
 const FIRST = pickNext(null);
 
@@ -64,8 +101,10 @@ const SIT = 0.06; // 앉았을 때 엉덩이 높이 보정
 const TIME_SCALE = typeof window !== "undefined" ? Math.min(20, Number(new URLSearchParams(window.location.search).get("speed")) || 1) : 1;
 
 function planPath(from: Activity | null, to: Activity): [number, number][] {
-  const back = from ? [...SPOTS[from].route].reverse() : [];
-  const s = SPOTS[to];
+  const back = from ? [...spot(from).route].reverse() : [];
+  const s = spot(to);
+  // 공사장끼리는 허브를 거치지 않고 바로
+  if ((to === "dig" || to === "bricks") && (from === null || from === "dig" || from === "bricks")) return [[s.pose.x, s.pose.z]];
   return [...back, HUB, ...s.route, [s.pose.x, s.pose.z]];
 }
 
@@ -77,6 +116,7 @@ export function Me() {
   const armR = useRef<THREE.Group>(null);
   const head = useRef<THREE.Group>(null);
   const steam = useRef<THREE.Group>(null);
+  const brick = useRef<THREE.Mesh>(null);
   const drops = useRef<THREE.Group>(null);
   const burst = useRef<THREE.Group>(null);
   const st = useRef({
@@ -96,8 +136,32 @@ export function Me() {
     const dt = Math.min(rawDt, 0.05) * TIME_SCALE;
     const s = st.current;
     const t = clock.elapsedTime;
+    if (ME.teleport) {
+      [s.x, s.z] = ME.teleport;
+      ME.teleport = null;
+      s.y = 0.02 + (ME.groundAt ? ME.groundAt(s.x, s.z) : 0);
+      s.acting = false;
+      s.path = planPath(null, s.cur);
+      setProp(null);
+    }
+    // 누른 가구로 바로 가기 / 지금 할 수 없는 행동이면 다른 걸로
+    if (ME.command) {
+      const cmd = ME.command;
+      ME.command = null;
+      s.path = planPath(s.acting ? s.cur : null, cmd);
+      s.cur = cmd;
+      s.acting = false;
+      setProp(null);
+    } else if (ME.allowed && !ME.allowed.includes(s.cur) && !(s.acting && s.timer > 0)) {
+      const nx = pickNext(null);
+      s.path = planPath(s.acting ? s.cur : null, nx);
+      s.cur = nx;
+      s.acting = false;
+      setProp(null);
+    }
     const cur = s.cur;
-    const spot = SPOTS[cur];
+    const sp = spot(cur);
+    const ground = ME.groundAt ? ME.groundAt(s.x, s.z) : 0;
     let walking = false;
     const cheerT = (performance.now() - ME.cheerAt) / 1000;
     const cheering = cheerT < CHEER_MS / 1000;
@@ -117,10 +181,10 @@ export function Me() {
         s.path.shift();
         if (!s.path.length) {
           s.acting = true;
-          s.timer = spot.dur;
+          s.timer = sp.dur;
           setProp(cur);
           ME.activity = cur;
-          ME.label = spot.label;
+          ME.label = sp.label;
         }
       } else {
         s.x += (dx / d) * step;
@@ -128,10 +192,10 @@ export function Me() {
         walking = true;
         turnTo(s, Math.atan2(dx, dz), dt);
       }
-      s.y += ((s.path.length <= 0 && spot.pose.seat ? spot.pose.seat - SIT : 0.02) - s.y) * Math.min(1, dt * 8);
+      s.y += ((s.path.length <= 0 && sp.pose.seat ? sp.pose.seat - SIT : 0.02) + ground - s.y) * Math.min(1, dt * 8);
     } else {
-      turnTo(s, Math.atan2(spot.pose.face[0], spot.pose.face[1]), dt);
-      const targetY = spot.pose.seat ? spot.pose.seat - SIT : 0.02;
+      turnTo(s, Math.atan2(sp.pose.face[0], sp.pose.face[1]), dt);
+      const targetY = (sp.pose.seat ? sp.pose.seat - SIT : 0.02) + ground;
       s.y += (targetY - s.y) * Math.min(1, dt * 6);
       s.timer -= dt;
       if (s.timer <= 0) {
@@ -150,11 +214,11 @@ export function Me() {
     ME.room = roomAt(s.x, s.z);
 
     if (!root.current) return;
-    const bob = cheering ? Math.abs(Math.sin(t * 7)) * 0.22 : walking ? Math.abs(Math.sin(t * 9)) * 0.035 : 0;
+    const bob = cheering ? Math.abs(Math.sin(t * 7)) * 0.22 : walking ? Math.abs(Math.sin(t * 9)) * 0.035 : s.acting && cur === "dig" ? Math.max(0, Math.sin(t * 5)) * 0.05 : 0;
     root.current.position.set(s.x, s.y + bob, s.z);
     root.current.rotation.y = s.rot;
 
-    const sitting = s.acting && !!spot.pose.seat;
+    const sitting = s.acting && !!sp.pose.seat;
     const swing = walking ? Math.sin(t * 9) * 0.6 : 0;
     const legX = sitting ? -Math.PI / 2 : 0;
     if (legL.current) legL.current.rotation.x = legX + swing;
@@ -180,6 +244,16 @@ export function Me() {
       } else if (cur === "sofa") {
         lx = -0.3;
         rx = -0.3;
+      } else if (cur === "dig") {
+        // 삽질: 두 팔로 푹 → 퍼올리기
+        const k = Math.sin(t * 5);
+        lx = -0.9 + k * 0.6;
+        rx = -0.9 + k * 0.6;
+      } else if (cur === "bricks") {
+        // 벽돌 들었다 올려놓기
+        const k = Math.sin(t * 3.5);
+        lx = -1.3 + k * 0.45;
+        rx = -1.3 + k * 0.45;
       }
     }
     if (armL.current) armL.current.rotation.set(lx, 0, 0.12);
@@ -202,6 +276,7 @@ export function Me() {
         });
       }
     }
+    if (brick.current) brick.current.position.y = 0.34 + Math.sin(t * 3.5) * 0.1;
     if (head.current) head.current.rotation.z = s.acting && (cur === "sofa" || cur === "tv") ? Math.sin(t * 1.5) * 0.12 : 0;
 
     // 요리 김 / 물방울
@@ -299,6 +374,15 @@ export function Me() {
                   <meshPhysicalMaterial {...SOFT} color={FUR} />
                 </mesh>
                 {i === 1 && prop === "cook" && <Cyl p={[0, -0.08, 0.03]} r={0.006} h={0.12} c={C.birchDeep} />}
+                {i === 1 && prop === "dig" && (
+                  <group position={[-0.05, -0.1, 0.04]} rotation={[1.2, 0, 0]} scale={0.45}>
+                    <Cyl p={[0, 0.12, 0]} r={0.014} h={0.5} c={C.birchDeep} />
+                    <mesh position={[0, -0.16, 0]}>
+                      <boxGeometry args={[0.12, 0.1, 0.02]} />
+                      <meshStandardMaterial color="#9aa0a6" metalness={0.5} roughness={0.4} />
+                    </mesh>
+                  </group>
+                )}
                 {i === 1 && prop === "flowers" && (
                   <group position={[0.02, -0.08, 0.06]} rotation={[0.6, 0, 0]}>
                     <Cyl p={[0, 0, 0]} r={0.045} h={0.07} c={C.mint} />
@@ -351,6 +435,12 @@ export function Me() {
             </group>
           </group>
         </group>
+        {prop === "bricks" && (
+          <mesh ref={brick} position={[0, 0.34, 0.2]} castShadow>
+            <boxGeometry args={[0.2, 0.08, 0.1]} />
+            <meshStandardMaterial color="#c98b55" roughness={0.9} />
+          </mesh>
+        )}
         {/* 신나는 효과: 별·하트 */}
         <group ref={burst} visible={false}>
           {BURST.map((b, i) =>

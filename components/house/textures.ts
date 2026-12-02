@@ -347,3 +347,41 @@ export const pinkStripe = () =>
       [1, 1],
     ),
   );
+
+// 거미줄 (투명 배경 + 방사선·나선)
+export const cobweb = () =>
+  cached("cobweb", () =>
+    canvasTex(
+      256,
+      256,
+      (g) => {
+        g.clearRect(0, 0, 256, 256);
+        g.strokeStyle = "rgba(255,255,255,0.95)";
+        g.lineWidth = 2.2;
+        const cx = 128;
+        const cy = 128;
+        const spokes = 9;
+        for (let i = 0; i < spokes; i++) {
+          const a = (i / spokes) * Math.PI * 2;
+          g.beginPath();
+          g.moveTo(cx, cy);
+          g.lineTo(cx + Math.cos(a) * 124, cy + Math.sin(a) * 124);
+          g.stroke();
+        }
+        g.lineWidth = 1.6;
+        for (let r = 18; r < 124; r += 17) {
+          g.beginPath();
+          for (let i = 0; i <= spokes; i++) {
+            const a = (i / spokes) * Math.PI * 2;
+            const rr = r + (i % 2 ? -3 : 3);
+            const x = cx + Math.cos(a) * rr;
+            const y = cy + Math.sin(a) * rr;
+            if (i === 0) g.moveTo(x, y);
+            else g.quadraticCurveTo(cx + Math.cos(a - 0.35) * (rr - 6), cy + Math.sin(a - 0.35) * (rr - 6), x, y);
+          }
+          g.stroke();
+        }
+      },
+      [1, 1],
+    ),
+  );
