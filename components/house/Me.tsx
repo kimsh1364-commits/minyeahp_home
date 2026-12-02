@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
+import { Decal } from "@react-three/drei";
 import * as THREE from "three";
 import { Ball, C, Cyl, Star, roomAt, type RoomId } from "./kit";
-import { dots } from "./textures";
 
 // "나"가 지금 어디서 뭘 하는지 (TV 화면, 카메라 따라가기에서 읽음)
 export const ME: { x: number; z: number; activity: Activity | "walk"; room: RoomId | null; label: string; cheerAt: number } = {
@@ -58,6 +58,8 @@ const BURST = Array.from({ length: 16 }, (_, i) => {
 });
 const FACE_CAMERA = Math.atan2(-11, 15);
 const SPEED = 0.9;
+const BS = 1.4; // 토끼 크기 (키 약 1m)
+const SIT = 0.06; // 앉았을 때 엉덩이 높이 보정
 // 테스트용: 주소에 ?speed=8 을 붙이면 빨리 감기
 const TIME_SCALE = typeof window !== "undefined" ? Math.min(20, Number(new URLSearchParams(window.location.search).get("speed")) || 1) : 1;
 
@@ -126,10 +128,10 @@ export function Me() {
         walking = true;
         turnTo(s, Math.atan2(dx, dz), dt);
       }
-      s.y += ((s.path.length <= 0 && spot.pose.seat ? spot.pose.seat - 0.22 : 0.02) - s.y) * Math.min(1, dt * 8);
+      s.y += ((s.path.length <= 0 && spot.pose.seat ? spot.pose.seat - SIT : 0.02) - s.y) * Math.min(1, dt * 8);
     } else {
       turnTo(s, Math.atan2(spot.pose.face[0], spot.pose.face[1]), dt);
-      const targetY = spot.pose.seat ? spot.pose.seat - 0.22 : 0.02;
+      const targetY = spot.pose.seat ? spot.pose.seat - SIT : 0.02;
       s.y += (targetY - s.y) * Math.min(1, dt * 6);
       s.timer -= dt;
       if (s.timer <= 0) {
@@ -215,64 +217,139 @@ export function Me() {
       drops.current.visible = s.acting && cur === "flowers";
       drops.current.children.forEach((c, i) => {
         const p = (t * 1.6 + i / 4) % 1;
-        c.position.set(-0.1 - p * 0.05, 0.95 - p * 0.35, (i - 1.5) * 0.02);
+        c.position.set(0.12 + (i - 1.5) * 0.02, 0.32 - p * 0.3, 0.36 + p * 0.04);
       });
     }
   });
 
-  const dress = dots(C.sky, C.white, 4, 2, 1);
+  // 모닝페이지 앱의 버터색 토끼: 넓적한 찹쌀떡 얼굴, 짧고 통통한 귀, 귀 옆 클로버 핀, ω 입, 크림색 배·꼬리
+  const mouthTex = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 420;
+    const g = c.getContext("2d")!;
+    g.strokeStyle = INK;
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    g.lineWidth = 28;
+    g.beginPath();
+    g.ellipse(256, 210, 224, 178, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.lineWidth = 22;
+    g.beginPath();
+    g.arc(196, 178, 60, 0.05 * Math.PI, 0.95 * Math.PI);
+    g.stroke();
+    g.beginPath();
+    g.arc(316, 178, 60, 0.05 * Math.PI, 0.95 * Math.PI);
+    g.stroke();
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }, []);
+  const mochiHead = useMemo(() => {
+    // 아래로 갈수록 옆·앞으로 부푸는 구 (통통한 볼)
+    const g = new THREE.SphereGeometry(1, 48, 36);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i);
+      const k = Math.max(0, 0.3 - y);
+      p.setX(i, p.getX(i) * (1 + 0.22 * k));
+      p.setZ(i, p.getZ(i) * (1 + 0.08 * k));
+      if (y < -0.75) p.setY(i, y * 0.96);
+    }
+    g.computeVertexNormals();
+    return g;
+  }, []);
+
   return (
     <>
       <group ref={root}>
-        {/* 다리 */}
-        {[-0.06, 0.06].map((x, i) => (
-          <group key={x} ref={i ? legR : legL} position={[x, 0.24, 0]}>
-            <Cyl p={[0, -0.1, 0]} r={0.035} h={0.2} c={C.cream} segs={10} />
-            <Ball p={[0, -0.21, 0.02]} r={0.042} s={[1, 0.6, 1.4]} c={C.white} />
-          </group>
-        ))}
-        {/* 도트 원피스 */}
-        <mesh position={[0, 0.39, 0]} castShadow>
-          <cylinderGeometry args={[0.11, 0.18, 0.3, 20]} />
-          <meshStandardMaterial color="#ffffff" map={dress} roughness={0.9} />
-        </mesh>
-        <Cyl p={[0, 0.53, 0]} r={0.1} h={0.04} c={C.white} />
-        {/* 팔 */}
-        {[-0.13, 0.13].map((x, i) => (
-          <group key={x} ref={i ? armR : armL} position={[x, 0.5, 0]}>
-            <Cyl p={[0, -0.1, 0]} r={0.03} h={0.2} c={C.sky} segs={10} />
-            <Ball p={[0, -0.22, 0]} r={0.035} c="#ffe3cf" />
-            {i === 1 && prop === "cook" && <Cyl p={[0, -0.3, 0]} r={0.008} h={0.18} c={C.birchDeep} />}
-            {i === 1 && prop === "flowers" && (
-              <group position={[0, -0.27, 0.05]} rotation={[1.0, 0, 0]}>
-                <Cyl p={[0, 0, 0]} r={0.07} h={0.12} c={C.mint} />
-                <Cyl p={[0, 0.03, 0.1]} r={0.012} h={0.14} rot={[1.1, 0, 0]} c={C.mint} />
+        <group scale={BS}>
+          {/* 발 */}
+          {[-0.065, 0.065].map((x, i) => (
+            <group key={x} ref={i ? legR : legL} position={[x, 0.07, 0]}>
+              <mesh position={[0, -0.035, 0.02]} scale={[0.055, 0.04, 0.065]} castShadow>
+                <sphereGeometry args={[1, 16, 12]} />
+                <meshPhysicalMaterial {...SOFT} color={FUR} />
+              </mesh>
+            </group>
+          ))}
+          <group position={[0, 0.03, 0]}>
+            {/* 몸: 작고 짧게 */}
+            <mesh position={[0, 0.095, 0]} scale={[0.1, 0.082, 0.09]} castShadow>
+              <sphereGeometry args={[1, 28, 20]} />
+              <meshPhysicalMaterial {...SOFT} color={FUR} emissive={FUR} emissiveIntensity={0.12} />
+            </mesh>
+            {/* 크림색 배 */}
+            <mesh position={[0, 0.085, 0.065]} scale={[0.05, 0.048, 0.035]}>
+              <sphereGeometry args={[1, 20, 14]} />
+              <meshPhysicalMaterial {...SOFT} color={CREAM} />
+            </mesh>
+            {/* 솜꼬리 */}
+            <mesh position={[0, 0.075, -0.09]}>
+              <sphereGeometry args={[0.04, 14, 10]} />
+              <meshPhysicalMaterial {...SOFT} color={CREAM} />
+            </mesh>
+            {/* 가슴 앞 손 */}
+            {[-0.06, 0.06].map((x, i) => (
+              <group key={x} ref={i ? armR : armL} position={[x, 0.175, 0.06]}>
+                <mesh position={[0, -0.045, 0.012]} scale={[0.036, 0.04, 0.036]}>
+                  <sphereGeometry args={[1, 14, 10]} />
+                  <meshPhysicalMaterial {...SOFT} color={FUR} />
+                </mesh>
+                {i === 1 && prop === "cook" && <Cyl p={[0, -0.08, 0.03]} r={0.006} h={0.12} c={C.birchDeep} />}
+                {i === 1 && prop === "flowers" && (
+                  <group position={[0.02, -0.08, 0.06]} rotation={[0.6, 0, 0]}>
+                    <Cyl p={[0, 0, 0]} r={0.045} h={0.07} c={C.mint} />
+                    <Cyl p={[0, 0.02, 0.06]} r={0.008} h={0.09} rot={[1.1, 0, 0]} c={C.mint} />
+                  </group>
+                )}
+              </group>
+            ))}
+            {prop === "tv" && (
+              <group position={[0, 0.11, 0.1]}>
+                <Cyl p={[0, 0, 0]} r={[0.06, 0.04]} h={0.045} c={C.white} />
+                {[[-0.02, 0.01], [0.02, 0.02], [0, -0.015], [0.015, 0.0]].map(([x, z], i) => (
+                  <Ball key={i} p={[x, 0.03, z]} r={0.016} c="#fff6d8" />
+                ))}
               </group>
             )}
+            {/* 넓적하고 둥근 얼굴 */}
+            <group ref={head} position={[0, 0.305, 0]}>
+              <mesh geometry={mochiHead} scale={[0.235, 0.19, 0.2]} castShadow>
+                <meshPhysicalMaterial {...SOFT} color={FUR} emissive={FUR} emissiveIntensity={0.12} />
+                <Decal position={[0, -0.27, 1]} rotation={[0, 0, 0]} scale={[0.72, 0.6, 0.8]} map={mouthTex} depthTest polygonOffsetFactor={-4} />
+              </mesh>
+              {/* 짧고 통통한 귀 */}
+              {[-1, 1].map((sd) => (
+                <group key={sd} position={[sd * 0.095, 0.2, -0.02]} rotation={[0, 0, sd * -0.12]}>
+                  <mesh position={[0, 0.06, 0]} scale={[1, 1, 0.9]} castShadow>
+                    <capsuleGeometry args={[0.068, 0.1, 10, 20]} />
+                    <meshPhysicalMaterial {...SOFT} color={FUR} emissive={FUR} emissiveIntensity={0.12} />
+                  </mesh>
+                </group>
+              ))}
+              {/* 귀 옆 클로버 핀 */}
+              <group position={[0.135, 0.15, 0.13]} rotation={[-0.25, 0.35, -0.35]} scale={0.085}>
+                <HeartClover />
+              </group>
+              {/* 까만 동그란 눈 */}
+              {[-0.085, 0.085].map((ex) => (
+                <mesh key={ex} position={[ex, 0.01, 0.19]} scale={[0.024, 0.027, 0.012]}>
+                  <sphereGeometry args={[1, 14, 10]} />
+                  <meshPhysicalMaterial color={INK} roughness={0.25} clearcoat={1} />
+                </mesh>
+              ))}
+              {/* 볼터치 */}
+              {[-0.155, 0.155].map((ex) => (
+                <mesh key={ex} position={[ex, -0.05, 0.172]} scale={[0.046, 0.029, 0.012]}>
+                  <sphereGeometry args={[1, 12, 10]} />
+                  <meshStandardMaterial color="#f7a9a3" transparent opacity={0.85} />
+                </mesh>
+              ))}
+            </group>
           </group>
-        ))}
-        {prop === "tv" && (
-          <group position={[0, 0.3, 0.22]}>
-            <Cyl p={[0, 0, 0]} r={[0.09, 0.06]} h={0.07} c={C.white} />
-            {[[-0.03, 0.02], [0.03, 0.03], [0, -0.02], [0.02, 0.0]].map(([x, z], i) => (
-              <Ball key={i} p={[x, 0.05, z]} r={0.025} c="#fff6d8" />
-            ))}
-          </group>
-        )}
-        {/* 머리 */}
-        <group ref={head} position={[0, 0.73, 0]}>
-          <Ball p={[0, 0, 0]} r={0.2} c="#ffe3cf" />
-          {/* 단발 */}
-          <mesh position={[0, 0.02, -0.01]} rotation={[-0.35, 0, 0]} castShadow>
-            <sphereGeometry args={[0.218, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
-            <meshStandardMaterial color="#6b4a3a" roughness={0.85} side={THREE.DoubleSide} />
-          </mesh>
-          <Ball p={[0, -0.03, -0.06]} r={0.205} s={[1.05, 0.95, 0.8]} c="#6b4a3a" />
-          <Ball p={[-0.07, -0.02, 0.185]} r={0.022} c={C.black} />
-          <Ball p={[0.07, -0.02, 0.185]} r={0.022} c={C.black} />
-          <Ball p={[-0.115, -0.07, 0.16]} r={0.032} s={[1, 0.6, 0.4]} c={C.pink} />
-          <Ball p={[0.115, -0.07, 0.16]} r={0.032} s={[1, 0.6, 0.4]} c={C.pink} />
-          <Star p={[0.13, 0.12, 0.1]} r={0.045} depth={0.015} rot={[0, 0.5, 0.3]} c={C.butter} />
         </group>
         {/* 신나는 효과: 별·하트 */}
         <group ref={burst} visible={false}>
@@ -304,6 +381,57 @@ export function Me() {
         ))}
       </group>
     </>
+  );
+}
+
+/* ───────────── 토끼 재료 ───────────── */
+
+const FUR = "#fde9a6";
+const CREAM = "#fff6dc";
+const INK = "#2e2620";
+const SOFT = { roughness: 0.6, sheen: 0.55, sheenRoughness: 0.5, sheenColor: "#fff6e8", clearcoat: 0.18, clearcoatRoughness: 0.55 } as const;
+
+// 하트 모양 잎 (뾰족한 끝이 원점, 동그란 두 볼이 +y 쪽)
+let heartGeo: THREE.ExtrudeGeometry | null = null;
+function heartLeaf() {
+  if (heartGeo) return heartGeo;
+  const h = new THREE.Shape();
+  h.moveTo(0, 0);
+  h.bezierCurveTo(-0.12, 0.18, -0.62, 0.42, -0.5, 0.82);
+  h.bezierCurveTo(-0.4, 1.08, -0.08, 1.06, 0, 0.84);
+  h.bezierCurveTo(0.08, 1.06, 0.4, 1.08, 0.5, 0.82);
+  h.bezierCurveTo(0.62, 0.42, 0.12, 0.18, 0, 0);
+  heartGeo = new THREE.ExtrudeGeometry(h, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.08, bevelSegments: 6, curveSegments: 28 });
+  heartGeo.translate(0, 0, -0.06);
+  heartGeo.computeVertexNormals();
+  return heartGeo;
+}
+
+// 하트 잎 세 장 클로버 핀
+function HeartClover({ color = "#8cc26a", vein = "#b6dd8f" }: { color?: string; vein?: string }) {
+  const geo = heartLeaf();
+  return (
+    <group>
+      {[0, 1, 2].map((k) => (
+        <group key={k} rotation={[0, 0, (k * Math.PI * 2) / 3]}>
+          <mesh geometry={geo} position={[0, 0.06, 0]} castShadow>
+            <meshPhysicalMaterial {...SOFT} color={color} emissive={color} emissiveIntensity={0.08} />
+          </mesh>
+          <mesh position={[0, 0.5, 0.13]} scale={[0.05, 0.3, 0.02]}>
+            <sphereGeometry args={[1, 10, 8]} />
+            <meshStandardMaterial color={vein} />
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[0, 0, 0.1]}>
+        <sphereGeometry args={[0.12, 14, 10]} />
+        <meshPhysicalMaterial {...SOFT} color={color} />
+      </mesh>
+      <mesh position={[0.12, -0.55, 0]} rotation={[0, 0, 0.35]}>
+        <capsuleGeometry args={[0.06, 0.6, 6, 10]} />
+        <meshPhysicalMaterial {...SOFT} color={color} />
+      </mesh>
+    </group>
   );
 }
 

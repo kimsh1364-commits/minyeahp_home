@@ -78,7 +78,7 @@ export default function Showroom({ progress, saved, onClose }: { progress: Progr
               setOpen(true);
             }}
           >
-            {id === "me" ? "👧 나" : id ? ROOMS[id].name : "전체"}
+            {id === "me" ? "🐰 나" : id ? ROOMS[id].name : "전체"}
           </button>
         ))}
       </div>
