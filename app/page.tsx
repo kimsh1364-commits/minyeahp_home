@@ -13,10 +13,12 @@ import {
   type Entry,
   type Milestone,
 } from "@/lib/finance";
-import { useEntries, useHabits, useSettings } from "@/lib/store";
-import { cheer } from "@/components/house/Me";
+import { useActions, useEntries, useHabits, useSettings } from "@/lib/store";
+import { act, cheer, cheerHere, type Activity } from "@/components/house/Me";
+import { MY_RECTS } from "@/components/house/MyHouse";
 import { ROOMS, type RoomId } from "@/components/house/kit";
-import { MAX_POTS, MAX_WEBS } from "@/components/house/Habits";
+import { MAX_WEBS, slotsFor } from "@/components/house/Habits";
+import { ACTION_META, MY_STEPS, MY_TOTAL, ROOM_SHORT, eulReul, myState, type ActionEntry, type MyAction, type MyStep } from "@/lib/myhouse";
 
 const Showroom = dynamic(() => import("@/components/Showroom"), { ssr: false });
 const HouseCanvas = dynamic(() => import("@/components/HouseCanvas"), {
@@ -60,21 +62,49 @@ function chime(big = false) {
   } catch {}
 }
 
-type Ceremony = { key: number; m: Milestone; pct: number; short: boolean };
+type Ceremony = { key: number; emoji: string; name: string; sub: string; short: boolean; room: RoomId | null };
+
+// 마이하우스에서 가구·땅을 누르면 캐릭터가 하는 일
+const TAP_ACT: Record<string, Activity> = {
+  land: "dig",
+  bricks: "bricks",
+  sofa: "sofa",
+  kitchen: "cook",
+  island: "cook",
+  dining: "cook",
+  desk: "desk",
+  decor: "flowers",
+  lights: "flowers",
+  appliances: "tv",
+  bed: "tv",
+};
+const TAP_INFO: Record<string, [string, string]> = {
+  land: ["⛏️", "땅 파는 중"],
+  bricks: ["🧱", "벽돌 쌓는 중"],
+};
+const stepOfItem = (id: string) => MY_STEPS.find((st) => st.items?.includes(id));
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 export default function Home() {
   const [settings, setSettings] = useSettings();
   const [entries, setEntries] = useEntries();
-  const [tab, setTab] = useState<"build" | "dream">("build");
+  const [tab, setTab] = useState<"build" | "my">("my");
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const [showroom, setShowroom] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [resist, setResist] = useState(false);
-  const [celebrate, setCelebrate] = useState<{ amount: number; what: string; extra: string; line: string } | null>(null);
   const [cheerFocus, setCheerFocus] = useState(false);
   const [live, setLive] = useState<PriceResp | null>(null);
   const [habits, setHabits] = useHabits();
+  const [actions, setActions] = useActions();
+  const [myPreview, setMyPreview] = useState<number | null>(null); // 다시 보기 중
+  const [orderSheet, setOrderSheet] = useState(false);
+  const [sideSheet, setSideSheet] = useState(false);
+  const [messRoom, setMessRoom] = useState<RoomId | null>(null);
   // 촬영 모드: 금액·주소 숨김, 3D 크게, 연출 버튼만
   const [rec, setRec] = useState(false);
   const [hideCtl, setHideCtl] = useState(false);
@@ -151,25 +181,74 @@ export default function Home() {
 
   const pctOf = (v: number) => Math.min(100, (v / costs.target) * 100);
 
+  // 마이하우스: 참기·저축·사이드 수익 한 번 = 한 단계
+  const myN = Math.min(MY_TOTAL, actions.filter((a) => a.type !== "order").length);
+  const my = useMemo(() => myState(myPreview ?? myN), [myPreview, myN]);
+  const myFraction = useMemo(() => Object.fromEntries([...my.has].map((id) => [id, 1])), [my]);
+  const isMy = tab === "my";
+
   // 해금 연출 한 번: 카메라가 그 방으로 날아가고 → 톡 생기고 → 별 팡 → 카드
   const fire = (m: Milestone, pct: number, short: boolean) => {
     const key = Date.now() + Math.random();
     setSelected(null);
-    setCeremony({ key, m, pct, short });
+    setCeremony({ key, emoji: m.emoji, name: m.name, sub: `우리집 ${pct.toFixed(0)}% 완성`, short, room: roomOf(m.id) });
     setBurst({ key, room: roomOf(m.id) });
     if (sound) chime();
+  };
+
+  // 마이하우스 해금: 같은 연출 + "나"가 점프하며 좋아함
+  const fireMy = (st: MyStep, by: MyAction, n: number) => {
+    const key = Date.now() + Math.random();
+    setSelected(null);
+    setCeremony({ key, emoji: st.emoji, name: st.name, sub: `${ACTION_META[by].emoji} ${ACTION_META[by].by} 해금 · ${n}/${MY_TOTAL}`, short: false, room: st.room });
+    setBurst({ key, room: st.room });
+    if (sound) chime(!!st.final);
+    // 그 방 한가운데(카메라 쪽)로 와서 점프
+    const rc = MY_RECTS[st.room ?? "living"][0];
+    const cx = (rc.x[0] + rc.x[1]) / 2 - 0.35;
+    const cz = (rc.z[0] + rc.z[1]) / 2 + 0.45;
+    setTimeout(() => cheerHere(cx, cz), 250);
+    if (st.final) setFinale(true);
+  };
+
+  // 행동 하나 → 마이하우스 한 단계 (한 번에 하나씩만)
+  const doMyAction = async (type: MyAction, memo: string, note?: string) => {
+    const before = myN;
+    const entry: ActionEntry = { id: crypto.randomUUID(), date: today(), type, memo };
+    setActions((prev) => [...prev, entry]);
+    setTab("my");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    const run = ++runRef.current;
+    if (note) {
+      setMess(note);
+      setTimeout(() => setMess(null), 2600);
+    }
+    if (before >= MY_TOTAL) {
+      setTimeout(cheer, 250);
+      setToast(`${ACTION_META[type].emoji} 오늘도 해냈다! 마이하우스는 이미 완성 ✨`);
+      setTimeout(() => setToast(null), 2600);
+      return;
+    }
+    await wait(350);
+    if (runRef.current !== run) return;
+    fireMy(MY_STEPS[before], type, before + 1);
+    await wait(MY_STEPS[before].final ? 5200 : UNLOCK_MS);
+    if (runRef.current !== run) return;
+    setCeremony(null);
+    setFinale(false);
   };
 
   const stopAll = () => {
     runRef.current++;
     setPlaying(false);
     setPreview(null);
+    setMyPreview(null);
     setCeremony(null);
     setFinale(false);
     setCheerFocus(false);
   };
 
-  // 실제로 저축해서 해금된 것들을 하나씩 연출
+  // 실제로 저축해서 해금된 것들을 하나씩 연출 (짓는 중 탭)
   const playUnlocks = async (list: Milestone[], pct: number) => {
     const run = ++runRef.current;
     setTab("build");
@@ -182,16 +261,39 @@ export default function Home() {
     if (runRef.current === run) setCeremony(null);
   };
 
-  // 저축을 기록했을 때 새로 해금된 것 축하
-  const addEntry = (e: Entry) => {
-    setEntries([...entries, e]);
+  // 저축을 기록했을 때: 짓는 중 탭이면 돈 해금 연출 → 마이하우스 한 단계
+  const addEntry = async (e: Entry, as: MyAction = "save") => {
+    setEntries((prev) => [...prev, e]);
     const after = computeProgress(milestones, realSaved + e.amount).milestones.filter((m) => m.fraction >= 1);
     const unlocked = after.slice(doneCount);
-    if (unlocked.length) playUnlocks(unlocked, pctOf(realSaved + e.amount));
+    if (unlocked.length && tab === "build") await playUnlocks(unlocked, pctOf(realSaved + e.amount));
+    if (e.amount > 0) await doMyAction(as, e.memo || ACTION_META[as].label, unlocked.length && tab !== "build" ? `🏗️ 짓는 중에도 ${unlocked.map((m) => m.emoji).join("")} 해금!` : undefined);
+  };
+
+  // 마이하우스 마지막 단계 다시 보기
+  const replayMy = async () => {
+    if (!myN) {
+      setToast("아직 지은 게 없어요 · 참았어요를 눌러 보세요");
+      setTimeout(() => setToast(null), 2200);
+      return;
+    }
+    const by = ([...actions].reverse().find((a) => a.type !== "order")?.type ?? "resist") as MyAction;
+    const run = ++runRef.current;
+    setPlaying(true);
+    setMyPreview(myN - 1);
+    await wait(1100);
+    if (runRef.current !== run) return;
+    setMyPreview(myN);
+    fireMy(MY_STEPS[myN - 1], by, myN);
+    await wait(MY_STEPS[myN - 1].final ? 5200 : UNLOCK_MS);
+    if (runRef.current !== run) return;
+    stopAll();
+    setMyPreview(null);
   };
 
   // 마지막으로 해금된 것 다시 보기 (영상 다시 찍을 때)
   const replayLast = async () => {
+    if (isMy) return replayMy();
     const done = computeProgress(milestones, realSaved).milestones.filter((m) => m.fraction >= 1);
     const m = done[done.length - 1];
     if (!m) {
@@ -234,7 +336,6 @@ export default function Home() {
     }
     if (runRef.current !== run) return;
     setCeremony(null);
-    setTab("dream");
     setFinale(true);
     if (sound) chime(true);
     setCheerFocus(true);
@@ -245,19 +346,49 @@ export default function Home() {
     setTab("build");
   };
 
-  // 배달 시켰어요 → 먼지요정 입주
-  const ordered = () => {
+  // 배달 시켰어요 → "오늘 마라탕을 시켜서 거실에 거미가 입주했습니다."
+  const ordered = (item: string) => {
+    const what = item.trim() || "배달";
+    setActions((prev) => [...prev, { id: crypto.randomUUID(), date: today(), type: "order", memo: what }]);
+    setTab("my");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    let line: string;
+    let room: RoomId | null = null;
     if (habits.webs >= MAX_WEBS) {
-      setMess("🕸️ 집이 먼지요정으로 꽉 찼어요… 참았어요로 내보내 주세요");
+      line = `오늘 ${what}${eulReul(what)} 또 시켰어요… 집이 거미로 꽉 찼습니다 🕸️`;
     } else {
+      const real = myState(myN);
+      const slot = slotsFor(habits.webs + 1, (r) => real.rooms[r].wall >= 1)[habits.webs];
+      room = slot ? slot.room : null;
+      line = slot
+        ? `오늘 ${what}${eulReul(what)} 시켜서 ${ROOM_SHORT[slot.room]}에 거미가 입주했습니다 🕸️`
+        : `오늘 ${what}${eulReul(what)} 시켜서 공사장에 먼지요정이 입주했습니다 🕸️`;
       setHabits({ ...habits, webs: habits.webs + 1 });
-      setMess(MESS_LINES[habits.webs % MESS_LINES.length]);
     }
-    setTab("build");
-    setTimeout(() => setMess(null), 3200);
+    setMess(line);
+    setMessRoom(room);
+    setTimeout(() => {
+      setMess(null);
+      setMessRoom(null);
+    }, 3800);
   };
 
-  const sel = selected ? progress.milestones.find((m) => m.id === selected) : null;
+  // 참았어요 → 먼지요정 한 마리 내보내고 + 마이하우스 한 단계
+  const resisted = (what: string) => {
+    const note = habits.webs > 0 ? "🧹 먼지요정 한 마리 내보냈어요" : undefined;
+    if (habits.webs > 0) setHabits({ ...habits, webs: habits.webs - 1 });
+    doMyAction("resist", `${what} 참기`, note);
+  };
+
+  const onPick = (id: string | null) => {
+    setSelected(id);
+    if (id && isMy && TAP_ACT[id]) act(TAP_ACT[id]);
+  };
+
+  const sel = selected && !isMy ? progress.milestones.find((m) => m.id === selected) : null;
+  const mySel = selected && isMy ? (TAP_INFO[selected] ? { emoji: TAP_INFO[selected][0], name: TAP_INFO[selected][1] } : stepOfItem(selected) ?? null) : null;
+  const myRatio = my.n / MY_TOTAL;
+  const livingDone = MY_STEPS.findIndex((st) => st.id === "l-storage") + 1;
   const next = progress.next;
   const deadlineDate = new Date(`${settings.deadline}-01`);
   const onTime = eta && eta.date <= deadlineDate;
@@ -266,53 +397,76 @@ export default function Home() {
     <main className={`app ${rec ? "rec" : ""}`}>
       <header className="top">
         <div>
-          <p className="eyebrow">{rec ? "AI로 미리 짓는 내 집" : "병점 신한에스빌 1단지 · 26평"}</p>
-          <h1>{finale ? "우리집 완성!" : tab === "build" ? "우리집 짓는 중" : "완성된 우리집"}</h1>
+          <p className="eyebrow">{rec ? "AI로 미리 짓는 내 집" : isMy ? "행동으로 짓는 우리집" : "병점 신한에스빌 1단지 · 26평"}</p>
+          <h1>{isMy ? (my.n >= MY_TOTAL ? "마이하우스 완성!" : "마이하우스") : finale ? "우리집 완성!" : "우리집 짓는 중"}</h1>
         </div>
         <div className="pct">
-          <strong>{(progress.ratio * 100).toFixed(1)}%</strong>
-          {!rec && (
+          <strong>{((isMy ? myRatio : progress.ratio) * 100).toFixed(isMy ? 0 : 1)}%</strong>
+          {isMy ? (
             <span>
-              {won(saved)} / {won(costs.target)}
+              {my.n} / {MY_TOTAL} 단계
             </span>
+          ) : (
+            !rec && (
+              <span>
+                {won(saved)} / {won(costs.target)}
+              </span>
+            )
           )}
         </div>
       </header>
 
-      <div className="bar">
-        <div className="bar-fill" style={{ width: `${progress.ratio * 100}%` }} />
-        {progress.milestones
-          .filter((m) => m.id === "keys" || m.id === "foundation")
-          .map((m) => (
-            <span key={m.id} className="bar-mark" style={{ left: `${(m.end / costs.target) * 100}%` }} title={m.name} />
-          ))}
-      </div>
-      <div className="bar-legend">
-        <span>계약금</span>
-        <span style={{ left: `${(progress.milestones.find((m) => m.id === "keys")!.end / costs.target) * 100}%` }}>🔑 입주</span>
-        <span>✨ 완성</span>
-      </div>
+      {isMy ? (
+        <>
+          <div className="bar">
+            <div className="bar-fill" style={{ width: `${myRatio * 100}%` }} />
+            <span className="bar-mark" style={{ left: `${(livingDone / MY_TOTAL) * 100}%` }} title="거실 완성" />
+          </div>
+          <div className="bar-legend">
+            <span>🌱 빈 땅</span>
+            <span style={{ left: `${(livingDone / MY_TOTAL) * 100}%` }}>🛋️ 거실</span>
+            <span>✨ 완성</span>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="bar">
+            <div className="bar-fill" style={{ width: `${progress.ratio * 100}%` }} />
+            {progress.milestones
+              .filter((m) => m.id === "keys" || m.id === "foundation")
+              .map((m) => (
+                <span key={m.id} className="bar-mark" style={{ left: `${(m.end / costs.target) * 100}%` }} title={m.name} />
+              ))}
+          </div>
+          <div className="bar-legend">
+            <span>계약금</span>
+            <span style={{ left: `${(progress.milestones.find((m) => m.id === "keys")!.end / costs.target) * 100}%` }}>🔑 입주</span>
+            <span>✨ 완성</span>
+          </div>
+        </>
+      )}
 
       <section className="stage">
         <div className="tabs" role="tablist">
-          <button role="tab" aria-selected={tab === "build"} className={tab === "build" ? "on" : ""} onClick={() => setTab("build")}>
+          <button role="tab" aria-selected={tab === "build"} className={tab === "build" ? "on" : ""} onClick={() => (stopAll(), setSelected(null), setTab("build"))}>
             🏗️ 짓는 중
           </button>
-          <button role="tab" aria-selected={tab === "dream"} className={tab === "dream" ? "on" : ""} onClick={() => setTab("dream")}>
-            🏡 완성된 모습
+          <button role="tab" aria-selected={isMy} className={isMy ? "on" : ""} onClick={() => (stopAll(), setSelected(null), setTab("my"))}>
+            🏡 마이하우스
           </button>
         </div>
         <div className="canvas">
           {!showroom && (
             <HouseCanvas
-              fraction={progress.fraction}
-              nextId={playing ? null : (next?.id ?? null)}
-              dream={tab === "dream"}
-              focus={cheerFocus ? "me" : ceremony ? roomOf(ceremony.m.id) : null}
-              onSelect={setSelected}
-              pots={habits.pots}
+              fraction={isMy ? myFraction : progress.fraction}
+              nextId={isMy || playing ? null : (next?.id ?? null)}
+              dream={!isMy && finale}
+              focus={cheerFocus ? "me" : ceremony ? ceremony.room : messRoom}
+              onSelect={onPick}
               webs={habits.webs}
               burst={burst}
+              my={isMy ? my : null}
+              showMe={isMy || finale}
               fit={rec && landscape ? 0.86 : 1}
             />
           )}
@@ -328,7 +482,15 @@ export default function Home() {
           </>
         )}
         <div className="stage-foot">
-          {sel ? (
+          {mySel ? (
+            <div className="chip">
+              <span className="chip-emoji">{mySel.emoji}</span>
+              <div>
+                <b>{mySel.name}</b>
+                <small>{TAP_ACT[selected!] ? "내가 그 일을 하러 가요" : "마이하우스에 지어진 것"}</small>
+              </div>
+            </div>
+          ) : sel ? (
             <div className="chip">
               <span className="chip-emoji">{sel.emoji}</span>
               <div>
@@ -338,12 +500,12 @@ export default function Home() {
               <span className={`badge ${sel.fraction >= 1 ? "ok" : ""}`}>{sel.fraction >= 1 ? "해금" : rec ? "준비 중" : `${won(sel.end - saved)} 남음`}</span>
             </div>
           ) : (
-            <p className="hint">{tab === "build" ? "파란 실루엣이 다음에 들어올 거예요 · 눌러서 확인" : "가구를 눌러 가격을 확인하세요 · 드래그로 돌려보기"}</p>
+            <p className="hint">{isMy ? "땅·벽돌·가구를 누르면 내가 그 일을 해요 · 드래그로 돌려보기" : "파란 실루엣이 다음에 들어올 거예요 · 눌러서 확인"}</p>
           )}
         </div>
       </section>
 
-      {next && (
+      {next && !isMy && (
         <section className="card next">
           <p className="label">다음 해금</p>
           <div className="next-row">
@@ -368,6 +530,10 @@ export default function Home() {
       {rec ? null : (
         <>
 
+      {isMy && <MyCard actions={actions} n={my.n} webs={habits.webs} />}
+
+      {!isMy && (
+        <>
       <section className="card">
         <p className="label">언제 입주할 수 있을까</p>
         <p className="eta">
@@ -480,25 +646,21 @@ export default function Home() {
       </section>
 
       <SettingsCard settings={settings} setSettings={setSettings} />
-
-      <section className="card">
-        <p className="label">참기 · 배달 기록</p>
-        <p className="sub">
-          🪴 마당 화분 <b>{habits.pots}</b>개 · 🕸️ 먼지요정 <b>{habits.webs}</b>마리
-          {habits.pots > MAX_POTS && ` (화분은 ${MAX_POTS}개까지 보여요)`}
-        </p>
-        <p className="fine">참으면 먼지요정부터 한 마리씩 내보내고, 없으면 마당에 화분이 생겨요. 금액과는 상관없어요.</p>
-      </section>
+        </>
+      )}
 
       <div className="fabs">
-        <button className="fab-order" onClick={ordered} aria-label="배달 시켰어요">
+        <button className="fab-order" onClick={() => setOrderSheet(true)} aria-label="배달 시켰어요">
           🛵
+        </button>
+        <button className="fab-order" onClick={() => setSideSheet(true)} aria-label="사이드 수익">
+          💸
         </button>
         <button className="fab-resist" onClick={() => setResist(true)}>
           🙅 참았어요
         </button>
         <button className="fab" onClick={() => setSheet(true)}>
-          + 저축하기
+          + 저축
         </button>
       </div>
         </>
@@ -512,11 +674,22 @@ export default function Home() {
             </button>
           ) : (
             <>
-              <button onClick={() => timelapse(false)}>▶ 지금→완성</button>
-              <button onClick={() => timelapse(true)}>▶ 빈 땅부터</button>
-              <button onClick={replayLast}>🔁 마지막 해금</button>
-              <button onClick={() => setResist(true)}>🙅 참았어요</button>
-              <button onClick={ordered}>🛵 시켰어요</button>
+              {isMy ? (
+                <>
+                  <button onClick={() => setResist(true)}>🙅 참았어요</button>
+                  <button onClick={() => setSheet(true)}>💰 저축했어요</button>
+                  <button onClick={() => setSideSheet(true)}>💸 사이드 수익</button>
+                  <button onClick={() => setOrderSheet(true)}>🛵 시켰어요</button>
+                  <button onClick={replayLast}>🔁 마지막 해금</button>
+                </>
+              ) : (
+                <>
+                  <button onClick={() => timelapse(false)}>▶ 지금→완성</button>
+                  <button onClick={() => timelapse(true)}>▶ 빈 땅부터</button>
+                  <button onClick={replayLast}>🔁 마지막 해금</button>
+                  <button onClick={() => setSheet(true)}>💰 저축했어요</button>
+                </>
+              )}
               <button onClick={() => setSound(!sound)}>{sound ? "🔔" : "🔕"}</button>
               {canFull && <button onClick={toggleFull}>{isFull ? "↙ 전체화면 끄기" : "⛶ 가로 전체화면"}</button>}
               <button onClick={() => setHideCtl(true)}>🙈 숨기기</button>
@@ -530,9 +703,9 @@ export default function Home() {
       {ceremony && (
         <div key={ceremony.key} className={`unlock ${ceremony.short ? "short" : ""}`}>
           <span className="u-stamp">UNLOCK!</span>
-          <span className="u-emoji">{ceremony.m.emoji}</span>
-          <b className="u-name">{ceremony.m.name}</b>
-          <small className="u-pct">우리집 {ceremony.pct.toFixed(0)}% 완성</small>
+          <span className="u-emoji">{ceremony.emoji}</span>
+          <b className="u-name">{ceremony.name}</b>
+          <small className="u-pct">{ceremony.sub}</small>
         </div>
       )}
       {finale && (
@@ -545,54 +718,23 @@ export default function Home() {
             ))}
           </div>
           <span className="u-emoji">🏡</span>
-          <b className="u-name">우리집 완성!</b>
-          <small className="u-pct">언젠가 여기서 살 거예요</small>
+          <b className="u-name">{isMy ? "마이하우스 완성!" : "우리집 완성!"}</b>
+          <small className="u-pct">{isMy ? "참고 모으고 벌어서 다 지었어요" : "언젠가 여기서 살 거예요"}</small>
         </div>
       )}
       {mess && <div className="toast mess">{mess}</div>}
 
-      {resist && (
-        <ResistSheet
-          onClose={() => setResist(false)}
-          onDone={(amount, what) => {
-            // 먼지요정이 있으면 한 마리 내보내고, 없으면 마당에 화분
-            const extra = habits.webs > 0 ? "🧹 먼지요정 한 마리 내보냈어요" : "🪴 마당에 화분이 하나 늘었어요";
-            setHabits(habits.webs > 0 ? { ...habits, webs: habits.webs - 1 } : { ...habits, pots: habits.pots + 1 });
-            if (sound) chime();
-            // 실제 저축이 아니라서 금액은 바꾸지 않고, 캐릭터만 신나게
-            setTab("dream");
-            setCheerFocus(true);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-            setTimeout(cheer, 350);
-            setCelebrate({ amount, what, extra, line: CHEERS[Math.floor(Math.random() * CHEERS.length)] });
-            setTimeout(() => {
-              setCelebrate(null);
-              setCheerFocus(false);
-            }, 4200);
+      {resist && <ResistSheet onClose={() => setResist(false)} onDone={(_, what) => resisted(what)} />}
+      {orderSheet && <OrderSheet onClose={() => setOrderSheet(false)} onDone={ordered} />}
+      {sideSheet && (
+        <SideSheet
+          onClose={() => setSideSheet(false)}
+          onDone={(memo, amount) => {
+            const m = memo || "사이드 수익";
+            if (amount > 0) addEntry({ id: crypto.randomUUID(), date: today(), amount, memo: `💸 ${m}` }, "side");
+            else doMyAction("side", m);
           }}
         />
-      )}
-      {celebrate && (
-        <div className="celebrate" onClick={() => setCelebrate(null)}>
-          <div className="confetti" aria-hidden>
-            {["⭐", "💛", "✨", "💚", "⭐", "💙", "✨", "💗"].map((c, i) => (
-              <span key={i} style={{ left: `${8 + i * 12}%`, animationDelay: `${i * 0.08}s` }}>
-                {c}
-              </span>
-            ))}
-          </div>
-          <p className="c-what">{celebrate.what} 참기 성공!</p>
-          <p className="c-main">
-            <b>{celebrate.amount.toLocaleString()}원</b>을 아꼈어요!
-            <br />집을 조금 더 빨리 지을 수 있어요!
-          </p>
-          <p className="c-extra">{celebrate.extra}</p>
-          {!rec && settings.monthlyNow > 0 && (
-            <p className="c-sub">
-              모으면 입주가 약 {Math.max(0.1, Math.round((celebrate.amount / ((settings.monthlyNow * 10000) / 30)) * 10) / 10)}일 앞당겨지는 금액 · {celebrate.line}
-            </p>
-          )}
-        </div>
       )}
 
       {sheet && <AddSheet onClose={() => setSheet(false)} onAdd={addEntry} />}
@@ -712,16 +854,6 @@ function SettingsCard({ settings, setSettings }: { settings: ReturnType<typeof u
   );
 }
 
-const MESS_LINES = [
-  "🛵 배달 시켰다… 거실에 먼지요정 입주 🕸️",
-  "🛵 또 시켰다… 주방에 거미줄 생김 🕷️",
-  "🛵 마라탕의 대가: 먼지요정 +1",
-  "🛵 오늘도 졌다… 먼지요정이 친구를 데려왔어요",
-  "🛵 배달비 = 거미 월세 🕸️",
-];
-
-const CHEERS = ["나 진짜 대단해 🏡", "우리집 벽돌 하나 쌓았다 🧱", "토끼 쿠션이 박수 치는 중 🐰", "버터 냉장고가 기다려 💛", "오늘도 참은 나 칭찬해 ✨"];
-
 const RESIST_OPTIONS = [
   { what: "배달", emoji: "🛵", v: 20000 },
   { what: "쇼핑", emoji: "🛍️", v: 30000 },
@@ -762,6 +894,124 @@ function ResistSheet({ onClose, onDone }: { onClose: () => void; onDone: (amount
         <button className="primary" disabled={!n}>
           참았다! 🎉
         </button>
+      </form>
+    </div>
+  );
+}
+
+// 마이하우스 카드: 행동 횟수 + 지금까지 지은 것 (다음 해금은 안 보여 줌)
+function MyCard({ actions, n, webs }: { actions: ActionEntry[]; n: number; webs: number }) {
+  const count = (t: ActionEntry["type"]) => actions.filter((a) => a.type === t).length;
+  const built = actions.filter((a) => a.type !== "order").slice(0, MY_TOTAL);
+  return (
+    <section className="card">
+      <p className="label">마이하우스 · 행동으로 짓는 집</p>
+      <div className="my-counts">
+        <span>🙅 참기 <b>{count("resist")}</b></span>
+        <span>💰 저축 <b>{count("save")}</b></span>
+        <span>💸 사이드 <b>{count("side")}</b></span>
+        <span>🛵 배달 <b>{count("order")}</b></span>
+      </div>
+      <p className="fine">참기·저축·사이드 수익 한 번에 한 단계씩 지어져요. 금액과는 상관없어요. 배달을 시키면 집에 거미가 입주하고, 참으면 한 마리씩 나가요. (지금 🕸️ {webs}마리)</p>
+      {n > 0 ? (
+        <ol className="timeline my-built">
+          {built
+            .map((a, i) => ({ a, st: MY_STEPS[i] }))
+            .reverse()
+            .map(({ a, st }) => (
+              <li key={a.id} className="done">
+                <span className="t-emoji">{st.emoji}</span>
+                <span className="t-name">{st.name}</span>
+                <span className="t-cost">
+                  {ACTION_META[a.type].emoji} {a.date.slice(5).replace("-", ".")}
+                </span>
+              </li>
+            ))}
+        </ol>
+      ) : (
+        <p className="sub">아직 빈 땅이에요. 배달을 한 번 참으면 땅 파기부터 시작해요 ⛏️</p>
+      )}
+    </section>
+  );
+}
+
+const ORDER_QUICK = ["마라탕", "떡볶이", "치킨", "커피", "피자", "엽떡"];
+
+function OrderSheet({ onClose, onDone }: { onClose: () => void; onDone: (item: string) => void }) {
+  const [item, setItem] = useState("");
+  return (
+    <div className="sheet-bg" onClick={onClose}>
+      <form
+        className="sheet"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          onDone(item);
+          onClose();
+        }}
+      >
+        <h2>뭘 시켰어요? 🛵</h2>
+        <div className="quick">
+          {ORDER_QUICK.map((q) => (
+            <button type="button" key={q} className={item === q ? "on" : ""} onClick={() => setItem(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+        <label>
+          시킨 것
+          <input autoFocus value={item} onChange={(e) => setItem(e.target.value)} placeholder="마라탕" />
+        </label>
+        <p className="fine">
+          &quot;오늘 {item.trim() || "마라탕"}
+          {eulReul(item.trim() || "마라탕")} 시켜서 거실에 거미가 입주했습니다&quot; 처럼 기록돼요.
+        </p>
+        <button className="primary">시켰다… 🕸️</button>
+      </form>
+    </div>
+  );
+}
+
+function SideSheet({ onClose, onDone }: { onClose: () => void; onDone: (memo: string, amount: number) => void }) {
+  const [memo, setMemo] = useState("");
+  const [amount, setAmount] = useState("");
+  const [toHouse, setToHouse] = useState(true);
+  const n = Number(amount) || 0;
+  return (
+    <div className="sheet-bg" onClick={onClose}>
+      <form
+        className="sheet"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          onDone(memo.trim(), toHouse ? n : 0);
+          onClose();
+        }}
+      >
+        <h2>사이드 수익 생겼어요! 💸</h2>
+        <div className="quick">
+          {["릴스 협찬", "템플릿 판매", "웹앱 수익", "원고료"].map((q) => (
+            <button type="button" key={q} className={memo === q ? "on" : ""} onClick={() => setMemo(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+        <label>
+          어디서 벌었어요?
+          <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="템플릿 판매" />
+        </label>
+        <label>
+          금액 (만원, 선택)
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="비워 둬도 돼요" />
+        </label>
+        {n > 0 && (
+          <label className="check">
+            <input type="checkbox" checked={toHouse} onChange={(e) => setToHouse(e.target.checked)} />
+            짓는 중(저축)에도 더하기
+          </label>
+        )}
+        <p className="fine">마이하우스는 금액과 상관없이 한 단계 지어져요.</p>
+        <button className="primary">벌었다! 💸</button>
       </form>
     </div>
   );

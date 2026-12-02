@@ -9,7 +9,11 @@ import {
 } from "./kit";
 import { argyle, bunnyRug, checker, dots, gingham, mosaic, oakFloor, patchwork, penny, pinkStripe, plaid } from "./textures";
 import { ME, Me } from "./Me";
-import { Mess, Pots, UnlockBurst } from "./Habits";
+import { Mess, UnlockBurst } from "./Habits";
+import { Masked, MyConstruction, MyStructure, groundAt, readyRects, roomReady, sitePoints } from "./MyHouse";
+import { useEffect } from "react";
+import { type MyState, type BuildRoom } from "@/lib/myhouse";
+import type { Activity } from "./Me";
 
 export { CENTER, ROOMS };
 export type { RoomId } from "./kit";
@@ -696,38 +700,93 @@ function Crane() {
 
 /* ───────────── 씬 ───────────── */
 
-export type HouseExtras = { showMe?: boolean; pots?: number; webs?: number; burst?: { key: number; room: RoomId | null } | null };
+export type HouseExtras = { showMe?: boolean; webs?: number; burst?: { key: number; room: RoomId | null } | null; my?: MyState | null };
+
+// 마이하우스에서 캐릭터가 할 수 있는 행동: 지어진 가구 + 공사 중이면 땅 파기·벽돌 쌓기
+function syncMe(my: MyState | null | undefined) {
+  if (!my) {
+    ME.allowed = null;
+    ME.groundAt = null;
+    return;
+  }
+  const ok = (room: BuildRoom) => my.rooms[room].wall >= 1;
+  const a: Activity[] = [];
+  if (my.site) a.push(my.rooms[my.site].dug ? "bricks" : "dig");
+  if (my.has.has("sofa")) a.push("sofa");
+  if (my.has.has("decor")) a.push("flowers");
+  if (my.has.has("kitchen") && ok("kitchen")) a.push("cook");
+  if (my.has.has("desk") && ok("study")) a.push("desk");
+  if (my.has.has("appliances") && my.has.has("bed") && ok("master")) a.push("tv");
+  if (!a.length) a.push("dig");
+  ME.allowed = a;
+  const p = sitePoints(my);
+  ME.site = { dig: p.dig, bricks: p.bricks };
+  ME.groundAt = (x, z) => groundAt(my, x, z);
+}
+
 export function House(props: SceneCtx & HouseExtras) {
-  const { showMe, pots = 0, webs = 0, burst, ...ctx } = props;
+  const { showMe, webs = 0, burst, my, ...ctx } = props;
+  useEffect(() => {
+    syncMe(my);
+    return () => syncMe(null);
+  }, [my]);
+  const wallsUp = ctx.dream || Math.min(ctx.fraction("outerWalls"), ctx.fraction("innerWalls")) >= 0.95;
+  const ready = (room: BuildRoom) => (my ? roomReady(my, room) : wallsUp);
+  const interior = (
+    <>
+      <Windows />
+      <Doors />
+      <Keys />
+      <Kitchen />
+      <Island />
+      <Dining />
+      <Bath />
+      <Sofa />
+      <Storage />
+      <Appliances />
+      <Lights />
+      <Bed />
+      <Desk />
+      <Entrance />
+      <Decor />
+      <Electric />
+    </>
+  );
+  const site = my ? sitePoints(my).pile : null;
   return (
     <Ctx.Provider value={ctx}>
       <group position={[-CENTER[0], 0, -CENTER[2]]}>
-        <mesh position={[3.9, -0.42, 5.35]} receiveShadow>
+        <mesh
+          position={[3.9, -0.42, 5.35]}
+          receiveShadow
+          onClick={
+            my
+              ? (e) => {
+                  e.stopPropagation();
+                  ctx.onSelect("land");
+                }
+              : undefined
+          }
+        >
           <cylinderGeometry args={[9.6, 9.8, 0.24, 64]} />
           <meshStandardMaterial color="#efe0b9" roughness={1} />
         </mesh>
-        <Foundation />
-        <Walls />
-        <Floors />
-        <Windows />
-        <Doors />
-        <Keys />
-        <Kitchen />
-        <Island />
-        <Dining />
-        <Bath />
-        <Sofa />
-        <Storage />
-        <Appliances />
-        <Lights />
-        <Bed />
-        <Desk />
-        <Entrance />
-        <Decor />
-        <Electric />
-        <Construction />
-        <Pots count={pots} />
-        <Mess count={webs} />
+        {my ? (
+          <>
+            <MyStructure my={my} />
+            <MyConstruction my={my} />
+            <Masked rects={readyRects(my)}>{interior}</Masked>
+          </>
+        ) : (
+          <>
+            <Foundation />
+            <Walls />
+            <Floors />
+            {interior}
+            <Construction />
+          </>
+        )}
+        <Mess count={webs} ready={ready} site={my && !my.rooms.living.wall ? site : null} />
         {burst && <UnlockBurst key={burst.key} room={burst.room} />}
         {showMe && <Me />}
       </group>

@@ -3,7 +3,8 @@
 import { useMemo, useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { Ball, C, CENTER, Cyl, Flowers, ROOMS, Star, useF, type RoomId } from "./kit";
+import { Ball, C, CENTER, Cyl, Flowers, ROOMS, Star, type RoomId } from "./kit";
+import type { BuildRoom } from "@/lib/myhouse";
 import { cobweb } from "./textures";
 
 type V3 = [number, number, number];
@@ -66,28 +67,25 @@ export function Pots({ count }: { count: number }) {
 
 /* ───── 시켰어요 → 먼지요정 + 거미줄 ───── */
 
-// 먼지요정 자리(바닥) · 거미줄 자리(벽 모서리)
-const DUST: V3[] = [
-  [6.6, 0.12, 6.6],
-  [4.1, 0.12, 3.2],
-  [1.4, 0.12, 7.4],
-  [6.7, 0.12, 2.6],
-  [1.2, 0.12, 2.6],
-  [4.6, 0.12, 8.4],
-  [1.4, 0.12, 5.0],
-  [7.0, 0.12, 4.6],
+// 먼지요정·거미줄 자리 (방마다). 다 지어진 방에만 순서대로 입주
+type Slot = { room: BuildRoom; dust: V3; web: { p: V3; rotY: number } };
+export const SLOTS: Slot[] = [
+  { room: "living", dust: [6.6, 0.12, 6.6], web: { p: [7.64, 1.75, 7.0], rotY: -Math.PI / 2 } },
+  { room: "kitchen", dust: [4.1, 0.12, 3.2], web: { p: [5.22, 1.95, 1.62], rotY: -Math.PI / 4 } },
+  { room: "master", dust: [1.4, 0.12, 7.4], web: { p: [1.4, 1.75, 6.06], rotY: 0 } },
+  { room: "living", dust: [4.6, 0.12, 8.4], web: { p: [7.64, 1.75, 8.6], rotY: -Math.PI / 2 } },
+  { room: "study", dust: [6.7, 0.12, 2.6], web: { p: [7.5, 1.95, 1.62], rotY: -Math.PI / 4 } },
+  { room: "dress", dust: [1.2, 0.12, 2.6], web: { p: [2.42, 1.95, 1.62], rotY: -Math.PI / 4 } },
+  { room: "kitchen", dust: [3.4, 0.12, 4.8], web: { p: [5.36, 1.75, 2.9], rotY: -Math.PI / 2 } },
+  { room: "bath", dust: [1.4, 0.12, 5.0], web: { p: [2.42, 1.95, 4.62], rotY: -Math.PI / 4 } },
+  { room: "entrance", dust: [7.0, 0.12, 4.6], web: { p: [7.5, 1.95, 4.22], rotY: -Math.PI / 4 } },
+  { room: "living", dust: [6.9, 0.12, 8.3], web: { p: [3.66, 1.75, 7.6], rotY: Math.PI / 2 } },
 ];
-const WEBS: { p: V3; rotY: number }[] = [
-  { p: [7.64, 1.75, 7.0], rotY: -Math.PI / 2 },
-  { p: [5.22, 1.95, 1.62], rotY: -Math.PI / 4 },
-  { p: [1.4, 1.75, 6.06], rotY: 0 },
-  { p: [7.5, 1.95, 1.62], rotY: -Math.PI / 4 },
-  { p: [2.42, 1.95, 1.62], rotY: -Math.PI / 4 },
-  { p: [5.36, 1.75, 2.9], rotY: -Math.PI / 2 },
-  { p: [2.42, 1.95, 4.62], rotY: -Math.PI / 4 },
-  { p: [7.5, 1.95, 4.22], rotY: -Math.PI / 4 },
-];
-export const MAX_WEBS = WEBS.length;
+export const MAX_WEBS = SLOTS.length;
+// n번째 먼지요정이 들어갈 자리 (ready = 다 지어진 방인지)
+export function slotsFor(n: number, ready: (r: BuildRoom) => boolean) {
+  return SLOTS.filter((s) => ready(s.room)).slice(0, n);
+}
 
 function DustSprite({ p, i }: { p: V3; i: number }) {
   const ref = useRef<THREE.Group>(null);
@@ -146,24 +144,28 @@ function Web({ p, rotY, spider }: { p: V3; rotY: number; spider: boolean }) {
   );
 }
 
-export function Mess({ count }: { count: number }) {
-  const n = Math.min(MAX_WEBS, count);
-  // 벽이 아직 안 올라왔으면 거미줄은 숨기고 먼지요정만
-  const walls = Math.min(useF("outerWalls"), useF("innerWalls"));
+// ready: 그 방이 다 지어졌는지. 빈 땅·공사 중이면 먼지요정만 공사장 바닥에
+export function Mess({ count, ready, site }: { count: number; ready: (r: BuildRoom) => boolean; site?: [number, number] | null }) {
+  const slots = slotsFor(count, ready);
+  const extra = Math.min(3, count - slots.length);
   return (
     <group>
-      {Array.from({ length: n }, (_, i) => (
+      {slots.map((sl, i) => (
         <group key={i}>
           <Grow delay={0.1}>
-            <DustSprite p={DUST[i]} i={i} />
+            <DustSprite p={sl.dust} i={i} />
           </Grow>
-          {walls >= 0.95 && (
-            <Grow delay={0.3}>
-              <Web p={WEBS[i].p} rotY={WEBS[i].rotY} spider={i === 0} />
-            </Grow>
-          )}
+          <Grow delay={0.3}>
+            <Web p={sl.web.p} rotY={sl.web.rotY} spider={i === 0} />
+          </Grow>
         </group>
       ))}
+      {site &&
+        Array.from({ length: Math.max(0, extra) }, (_, i) => (
+          <Grow key={`s${i}`} delay={0.1}>
+            <DustSprite p={[site[0] + 0.9 - i * 0.45, -0.18, site[1] + 0.9]} i={i + 5} />
+          </Grow>
+        ))}
     </group>
   );
 }

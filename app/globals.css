@@ -929,7 +929,7 @@ label.check {
   left: 0;
   right: 0;
   bottom: max(14px, env(safe-area-inset-bottom));
-  z-index: 15;
+  z-index: 8; /* 입력 시트(10)보다 아래 */
   display: flex;
   gap: 6px;
   padding: 0 12px;
@@ -1178,4 +1178,26 @@ label.check {
   .app.rec .u-pct {
     font-size: clamp(12px, 1.2vw, 20px);
   }
+}
+
+/* ───── 마이하우스 ───── */
+.my-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+.my-counts span {
+  padding: 6px 11px;
+  border-radius: 99px;
+  background: #fbf0e3;
+  font-size: 13px;
+}
+.my-counts b {
+  font-variant-numeric: tabular-nums;
+}
+.my-built {
+  margin-top: 10px;
+  max-height: 320px;
+  overflow-y: auto;
 }
