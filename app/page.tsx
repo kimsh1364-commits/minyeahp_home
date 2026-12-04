@@ -794,7 +794,7 @@ function AddSheet({ onClose, onAdd }: { onClose: () => void; onAdd: (e: Entry) =
         </div>
         <label>
           금액 (만원)
-          <input inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="100" />
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="100" />
         </label>
         <label>
           메모
@@ -942,7 +942,7 @@ function OrderSheet({ onClose, onDone }: { onClose: () => void; onDone: (item: s
         </div>
         <label>
           시킨 것
-          <input autoFocus value={item} onChange={(e) => setItem(e.target.value)} placeholder="마라탕" />
+          <input value={item} onChange={(e) => setItem(e.target.value)} placeholder="마라탕" />
         </label>
         <p className="fine">
           &quot;오늘 {item.trim() || "마라탕"}
