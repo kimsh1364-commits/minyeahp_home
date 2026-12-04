@@ -703,7 +703,7 @@ function Crane() {
 export type HouseExtras = { showMe?: boolean; webs?: number; burst?: { key: number; room: RoomId | null } | null; my?: MyState | null };
 
 // 마이하우스에서 캐릭터가 할 수 있는 행동: 지어진 가구 + 공사 중이면 땅 파기·벽돌 쌓기
-function syncMe(my: MyState | null | undefined) {
+function syncMe(my: MyState | null | undefined, webs = 0) {
   if (!my) {
     ME.allowed = null;
     ME.groundAt = null;
@@ -717,6 +717,12 @@ function syncMe(my: MyState | null | undefined) {
   if (my.has.has("kitchen") && ok("kitchen")) a.push("cook");
   if (my.has.has("desk") && ok("study")) a.push("desk");
   if (my.has.has("appliances") && my.has.has("bed") && ok("master")) a.push("tv");
+  // 청소: 거실이 지어지면 쓸기, 주방이 지어지면 닦기. 먼지요정이 있으면 더 자주
+  const clean: Activity[] = [];
+  if (ok("living")) clean.push("sweep");
+  if (ok("kitchen")) clean.push("mop");
+  a.push(...clean);
+  if (webs > 0) a.push(...clean, ...clean);
   if (!a.length) a.push("dig");
   ME.allowed = a;
   const p = sitePoints(my);
@@ -727,9 +733,9 @@ function syncMe(my: MyState | null | undefined) {
 export function House(props: SceneCtx & HouseExtras) {
   const { showMe, webs = 0, burst, my, ...ctx } = props;
   useEffect(() => {
-    syncMe(my);
+    syncMe(my, webs);
     return () => syncMe(null);
-  }, [my]);
+  }, [my, webs]);
   const wallsUp = ctx.dream || Math.min(ctx.fraction("outerWalls"), ctx.fraction("innerWalls")) >= 0.95;
   const ready = (room: BuildRoom) => (my ? roomReady(my, room) : wallsUp);
   const interior = (

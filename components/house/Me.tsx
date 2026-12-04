@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Decal } from "@react-three/drei";
 import * as THREE from "three";
-import { Ball, C, Cyl, Star, roomAt, type RoomId } from "./kit";
+import { B as B3, Ball, C, Cyl, Star, roomAt, type RoomId } from "./kit";
 
 // "나"가 지금 어디서 뭘 하는지 (TV 화면, 카메라 따라가기에서 읽음)
 export const ME: {
@@ -54,7 +54,7 @@ export function cheer() {
 }
 const CHEER_MS = 2800;
 
-export type Activity = "sofa" | "cook" | "desk" | "flowers" | "tv" | "dig" | "bricks";
+export type Activity = "sofa" | "cook" | "desk" | "flowers" | "tv" | "sweep" | "mop" | "dig" | "bricks";
 type Spot = { route: [number, number][]; pose: { x: number; z: number; seat: number | null; face: [number, number] }; dur: number; label: string };
 
 const HUB: [number, number] = [5.2, 6.1];
@@ -64,8 +64,11 @@ const SPOTS: Record<Exclude<Activity, "dig" | "bricks">, Spot> = {
   desk: { route: [[5.95, 4.4], [5.95, 3.3], [6.5, 3.0]], pose: { x: 6.5, z: 2.38, seat: 0.5, face: [0, -1] }, dur: 9, label: "🧵 재봉틀 돌리는 중" },
   flowers: { route: [[4.8, 6.45]], pose: { x: 4.62, z: 6.38, seat: null, face: [-1, 0] }, dur: 6, label: "💐 꽃에 물 주는 중" },
   tv: { route: [[3.3, 6.25], [3.15, 6.95], [2.7, 7.9]], pose: { x: 2.15, z: 8.0, seat: 0.56, face: [-0.5, 0.85] }, dur: 12, label: "📺 이동식 TV 보는 중" },
+  // 청소: 거실 바닥 쓸기 / 다이닝 쪽 바닥 닦기
+  sweep: { route: [[5.3, 6.3]], pose: { x: 5.35, z: 6.55, seat: null, face: [-0.8, 0.6] }, dur: 9, label: "🧹 바닥 쓰는 중" },
+  mop: { route: [[3.3, 6.25], [3.25, 4.5]], pose: { x: 3.9, z: 4.2, seat: null, face: [-0.6, 0.8] }, dur: 9, label: "🧽 바닥 닦는 중" },
 };
-const ACTIVITIES: Activity[] = ["sofa", "cook", "desk", "flowers", "tv"];
+const ACTIVITIES: Activity[] = ["sofa", "cook", "desk", "flowers", "tv", "sweep", "mop"];
 // 공사장 행동은 위치가 계속 바뀜
 function spot(a: Activity): Spot {
   if (a === "dig") return { route: [], pose: { x: ME.site.dig[0], z: ME.site.dig[1], seat: null, face: [-1, 0] }, dur: 7, label: "⛏️ 땅 파는 중" };
@@ -117,6 +120,9 @@ export function Me() {
   const head = useRef<THREE.Group>(null);
   const steam = useRef<THREE.Group>(null);
   const brick = useRef<THREE.Mesh>(null);
+  const broom = useRef<THREE.Group>(null);
+  const mop = useRef<THREE.Group>(null);
+  const puffs = useRef<THREE.Group>(null);
   const drops = useRef<THREE.Group>(null);
   const burst = useRef<THREE.Group>(null);
   const st = useRef({
@@ -194,7 +200,8 @@ export function Me() {
       }
       s.y += ((s.path.length <= 0 && sp.pose.seat ? sp.pose.seat - SIT : 0.02) + ground - s.y) * Math.min(1, dt * 8);
     } else {
-      turnTo(s, Math.atan2(sp.pose.face[0], sp.pose.face[1]), dt);
+      const wiggle = cur === "sweep" ? Math.sin(t * 2.2) * 0.45 : cur === "mop" ? Math.sin(t * 1.4) * 0.3 : 0;
+      turnTo(s, Math.atan2(sp.pose.face[0], sp.pose.face[1]) + wiggle, dt);
       const targetY = (sp.pose.seat ? sp.pose.seat - SIT : 0.02) + ground;
       s.y += (targetY - s.y) * Math.min(1, dt * 6);
       s.timer -= dt;
@@ -254,6 +261,11 @@ export function Me() {
         const k = Math.sin(t * 3.5);
         lx = -1.3 + k * 0.45;
         rx = -1.3 + k * 0.45;
+      } else if (cur === "sweep" || cur === "mop") {
+        // 두 손으로 자루를 잡고 슥슥
+        const k = Math.sin(t * (cur === "sweep" ? 6 : 3.5));
+        lx = -1.0 + k * 0.25;
+        rx = -0.8 - k * 0.25;
       }
     }
     if (armL.current) armL.current.rotation.set(lx, 0, 0.12);
@@ -277,6 +289,23 @@ export function Me() {
       }
     }
     if (brick.current) brick.current.position.y = 0.34 + Math.sin(t * 3.5) * 0.1;
+    // 빗자루: 좌우로 쓱쓱 / 밀대: 앞뒤로 밀고 당기기
+    if (broom.current) {
+      broom.current.visible = s.acting && cur === "sweep";
+      broom.current.rotation.z = Math.sin(t * 6) * 0.45;
+    }
+    if (mop.current) {
+      mop.current.visible = s.acting && cur === "mop";
+      mop.current.position.z = 0.32 + Math.sin(t * 3.5) * 0.12;
+    }
+    if (puffs.current) {
+      puffs.current.visible = s.acting && cur === "sweep";
+      puffs.current.children.forEach((c, i) => {
+        const p = (t * 1.3 + i / 3) % 1;
+        c.position.set(Math.sin(t * 6 + i) * 0.18, 0.03 + p * 0.22, 0.42 + p * 0.1);
+        c.scale.setScalar(0.5 + p);
+      });
+    }
     if (head.current) head.current.rotation.z = s.acting && (cur === "sofa" || cur === "tv") ? Math.sin(t * 1.5) * 0.12 : 0;
 
     // 요리 김 / 물방울
@@ -434,6 +463,31 @@ export function Me() {
               ))}
             </group>
           </group>
+        </group>
+        {/* 빗자루 (손잡이 위쪽이 손, 솔은 바닥) */}
+        <group ref={broom} position={[0, 0.3, 0.16]} visible={false}>
+          <group rotation={[-0.5, 0, 0]}>
+            <Cyl p={[0, -0.1, 0]} r={0.016} h={0.52} c={C.walnut} />
+            <Cyl p={[0, -0.38, 0]} r={[0.06, 0.13]} h={0.16} c="#b8862f" />
+            <B3 x={[-0.13, 0.13]} y={[-0.47, -0.45]} z={[-0.025, 0.025]} c="#8f6521" />
+            <B3 x={[-0.07, 0.07]} y={[-0.31, -0.29]} z={[-0.035, 0.035]} c={C.sky} />
+          </group>
+        </group>
+        <group ref={puffs} visible={false}>
+          {[0, 1, 2].map((i) => (
+            <Ball key={i} p={[0, 0, 0]} r={0.04} c="#d8d2c6" />
+          ))}
+        </group>
+        {/* 밀대 (민트 걸레) */}
+        <group ref={mop} position={[0, 0, 0.32]} visible={false}>
+          <group rotation={[-0.6, 0, 0]} position={[0, 0.27, -0.12]}>
+            <Cyl p={[0, 0, 0]} r={0.012} h={0.55} c={C.white} />
+          </group>
+          <B3 x={[-0.14, 0.14]} y={[0.01, 0.05]} z={[-0.05, 0.05]} c={C.mint} />
+          <mesh position={[0, 0.006, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[0.2, 20]} />
+            <meshStandardMaterial color="#cfe6ef" transparent opacity={0.5} roughness={0.05} />
+          </mesh>
         </group>
         {prop === "bricks" && (
           <mesh ref={brick} position={[0, 0.34, 0.2]} castShadow>

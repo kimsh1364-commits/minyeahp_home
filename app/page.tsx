@@ -17,7 +17,7 @@ import { useActions, useEntries, useHabits, useSettings } from "@/lib/store";
 import { act, cheer, cheerHere, type Activity } from "@/components/house/Me";
 import { MY_RECTS } from "@/components/house/MyHouse";
 import { ROOMS, type RoomId } from "@/components/house/kit";
-import { MAX_WEBS, slotsFor } from "@/components/house/Habits";
+import { MAX_WEBS, WEB_AT, slotsFor } from "@/components/house/Habits";
 import { ACTION_META, MY_STEPS, MY_TOTAL, ROOM_SHORT, eulReul, myState, type ActionEntry, type MyAction, type MyStep } from "@/lib/myhouse";
 
 const Showroom = dynamic(() => import("@/components/Showroom"), { ssr: false });
@@ -346,7 +346,7 @@ export default function Home() {
     setTab("build");
   };
 
-  // 배달 시켰어요 → "오늘 마라탕을 시켜서 거실에 거미가 입주했습니다."
+  // 배달 시켰어요 → "오늘 마라탕을 시켜서 거실에 먼지요정이 입주했습니다."
   const ordered = (item: string) => {
     const what = item.trim() || "배달";
     setActions((prev) => [...prev, { id: crypto.randomUUID(), date: today(), type: "order", memo: what }]);
@@ -361,8 +361,10 @@ export default function Home() {
       const slot = slotsFor(habits.webs + 1, (r) => real.rooms[r].wall >= 1)[habits.webs];
       room = slot ? slot.room : null;
       line = slot
-        ? `오늘 ${what}${eulReul(what)} 시켜서 ${ROOM_SHORT[slot.room]}에 거미가 입주했습니다 🕸️`
-        : `오늘 ${what}${eulReul(what)} 시켜서 공사장에 먼지요정이 입주했습니다 🕸️`;
+        ? `오늘 ${what}${eulReul(what)} 시켜서 ${ROOM_SHORT[slot.room]}에 먼지요정이 입주했습니다`
+        : `오늘 ${what}${eulReul(what)} 시켜서 공사장에 먼지요정이 입주했습니다`;
+      const n = habits.webs + 1;
+      line += n === WEB_AT ? ` · 먼지요정이 ${WEB_AT}마리라 거미줄이 생겼어요 🕸️` : n > WEB_AT ? " 🕸️" : ` (${WEB_AT - n}마리 더 오면 거미줄 🕸️)`;
       setHabits({ ...habits, webs: habits.webs + 1 });
     }
     setMess(line);
@@ -911,7 +913,7 @@ function MyCard({ actions, n, webs }: { actions: ActionEntry[]; n: number; webs:
         <span>💸 사이드 <b>{count("side")}</b></span>
         <span>🛵 배달 <b>{count("order")}</b></span>
       </div>
-      <p className="fine">참기·저축·사이드 수익 한 번에 한 단계씩 지어져요. 금액과는 상관없어요. 배달을 시키면 집에 거미가 입주하고, 참으면 한 마리씩 나가요. (지금 🕸️ {webs}마리)</p>
+      <p className="fine">참기·저축·사이드 수익 한 번에 한 단계씩 지어져요. 금액과는 상관없어요. 배달을 시키면 먼지요정이 한 마리씩 입주하고, 참으면 한 마리씩 나가요. {WEB_AT}마리가 넘으면 거미줄이 생겨요. (지금 먼지요정 {webs}마리)</p>
       {n === 0 && <p className="sub">아직 빈 땅이에요. 배달을 한 번 참으면 땅 파기부터 시작해요 ⛏️</p>}
     </section>
   );
@@ -946,7 +948,7 @@ function OrderSheet({ onClose, onDone }: { onClose: () => void; onDone: (item: s
         </label>
         <p className="fine">
           &quot;오늘 {item.trim() || "마라탕"}
-          {eulReul(item.trim() || "마라탕")} 시켜서 거실에 거미가 입주했습니다&quot; 처럼 기록돼요.
+          {eulReul(item.trim() || "마라탕")} 시켜서 거실에 먼지요정이 입주했습니다&quot; 처럼 기록돼요.
         </p>
         <button className="primary">시켰다… 🕸️</button>
       </form>
